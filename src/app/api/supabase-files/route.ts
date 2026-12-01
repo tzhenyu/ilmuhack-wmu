@@ -1,0 +1,107 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * CRUD for documents stored in Supabase Storage.
+ * GET    ?folderId=<bucket>  — list files in the bucket
+ * POST   { folderId, name, type: "file" | "folder" } — create a blank DOCX
+ *        document or a folder (empty placeholder object "name/.placeholder")
+ */
+const DEFAULT_BUCKET = "documents";
+const BLANK_DOCX_BASE64 =
+  "UEsDBBQAAAAIAAWCgV15bjPX6AAAAK0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH1QyU7DMBD9FWuuKHHggBCK0wPLETiUDxjZk8SqN3nc0v49Tlt6QIXjzFv1+tXeO7GjzDYGBbdtB4KCjsaGScHn+rV5AMEFg0EXAyk4EMNq6NeHRCyqNrCCuZT0KCXrmTxyGxOFiowxeyz1zJNMqDc4kbzrunupYygUSlMWDxj6Zxpx64p42df3qUcmxyCeTsQlSwGm5KzGUnG5C+ZXSnNOaKvyyOHZJr6pBJBXExbk74Cz7r0Ok60h8YG5vKGvLPkVs5Em6q2vyvZ/mys94zhaTRf94pZy1MRcF/euvSAebfjpL49zD99QSwMEFAAAAAgABYKBXZv9N+qtAAAAKQEAAAsAAABfcmVscy8ucmVsc43POw7CMAwG4KtE3mlaBoRQ0y4IqSsqB7ASN61oHkrCo7cnAwNFDIy2f3+W6/ZpZnanECdnBVRFCYysdGqyWsClP232wGJCq3B2lgQsFKFt6jPNmPJKHCcfWTZsFDCm5A+cRzmSwVg4TzZPBhcMplwGzT3KK2ri27Lc8fBpwNpknRIQOlUB6xdP/9huGCZJRydvhmz6ceIrkWUMmpKAhwuKq3e7yCzwpuarF5sXUEsDBBQAAAAIAAWCgV2ZCVxZiwAAAK4AAAARAAAAd29yZC9kb2N1bWVudC54bWxFjUEOgjAQRa9CZi+DLowhFHaeQA9Q2xFI6EzTqSK3tyyMq5+Xn7zXDZ+wVG9KOgsbONYNVMRO/MyjgfvterhApdmyt4swGdhIYei7tfXiXoE4V0XA2q4Gppxji6huomC1lkhcvqekYHPBNOIqycckjlSLPyx4apozBjsz7MqH+G3fiH2HP8R/qv8CUEsBAhQDFAAAAAgABYKBXXluM9foAAAArQEAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAMUAAAACAAFgoFdm/036q0AAAApAQAACwAAAAAAAAAAAAAAgAEZAQAAX3JlbHMvLnJlbHNQSwECFAMUAAAACAAFgoFdmQlcWYsAAACuAAAAEQAAAAAAAAAAAAAAgAHvAQAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAMAAwC5AAAAqQIAAAAA";
+
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const bucket = searchParams.get("folderId") ?? DEFAULT_BUCKET;
+  if (bucket === "root") {
+    return NextResponse.json(
+      { error: "folderId=root only applies to Drive; pass a bucket name" },
+      { status: 400 },
+    );
+  }
+  // Optional subfolder path inside the bucket, e.g. "Reports/2026".
+  const path = searchParams.get("path")?.replace(/^\/+|\/+$/g, "") ?? "";
+  const prefix = path ? `${path}/` : "";
+
+  const { data: files, error } = await supabase.storage.from(bucket).list(path, {
+    limit: 100,
+    sortBy: { column: "updated_at", order: "desc" },
+  });
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    files: (files ?? [])
+      .filter((file) => !file.name.endsWith("/") && file.name !== ".placeholder")
+      .map((file) => ({
+        // The id is the object path relative to the bucket (including any
+        // subfolder prefix) — the download/update/delete routes prepend the
+        // bucket, so this is the correct object path everywhere.
+        id: `${prefix}${file.name}`,
+        name: file.name,
+        // An object without metadata is a folder (a "name/.placeholder"
+        // marker created by POST with type "folder").
+        isFolder: !file.metadata,
+        mimeType: file.metadata?.mimetype ?? "",
+        size: file.metadata?.size ?? null,
+        modifiedTime: file.updated_at ?? file.created_at,
+      })),
+  });
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const body = (await request.json().catch(() => null)) as {
+    folderId?: string;
+    name?: string;
+    type?: "file" | "folder";
+    path?: string;
+  } | null;
+  const bucket = body?.folderId ?? DEFAULT_BUCKET;
+  const rawName = body?.name?.trim() || "Untitled";
+  // Optional subfolder path inside the bucket where the item is created.
+  const basePath = body?.path?.replace(/^\/+|\/+$/g, "") ?? "";
+
+  if (body?.type === "folder") {
+    const objectPath = `${basePath ? `${basePath}/` : ""}${rawName}/.placeholder`;
+    const { error } = await supabase.storage
+      .from(bucket)
+      .upload(objectPath, new Blob([]), { upsert: false });
+    if (error) {
+      const status = error.message.includes("exists") ? 409 : 500;
+      return NextResponse.json({ error: error.message }, { status });
+    }
+    return NextResponse.json({ ok: true, id: rawName, name: rawName }, { status: 201 });
+  }
+
+  const name = `${basePath ? `${basePath}/` : ""}${rawName.replace(/\.docx$/i, "")}.docx`;
+
+  const bytes = Buffer.from(BLANK_DOCX_BASE64, "base64");
+  const { error } = await supabase.storage
+    .from(bucket)
+    .upload(name, bytes, { contentType: DOCX_MIME, upsert: false });
+
+  if (error) {
+    const status = error.message.includes("exists") ? 409 : 500;
+    return NextResponse.json({ error: error.message }, { status });
+  }
+
+  return NextResponse.json({ ok: true, id: name, name }, { status: 201 });
+}
