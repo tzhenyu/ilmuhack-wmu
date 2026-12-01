@@ -19,7 +19,7 @@ type DriveFile = {
 };
 
 type Folder = {
-  key: "supabase" | "drive" | "templates";
+  key: "supabase" | "templates";
   label: string;
   api: string;
   listQuery: string;
@@ -35,13 +35,6 @@ const FOLDERS: Folder[] = [
     api: "/api/supabase-files",
     listQuery: `folderId=${SUPABASE_BUCKET}`,
     editable: true,
-  },
-  {
-    key: "drive",
-    label: "Google Drive",
-    api: "/api/drive/list",
-    listQuery: "folderId=root",
-    editable: false,
   },
 ];
 
@@ -90,6 +83,13 @@ export function WorkspaceShell() {
   const [uploading, setUploading] = useState(false);
   // "New from Template" dialog state.
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  // "Add from Google Drive" dialog state: browse Drive folders and import one
+  // into the Supabase documents bucket via /api/drive/sync.
+  const [driveDialogOpen, setDriveDialogOpen] = useState(false);
+  const [driveFolders, setDriveFolders] = useState<DriveFile[] | null>(null);
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [driveSelected, setDriveSelected] = useState<DriveFile | null>(null);
+  const [importing, setImporting] = useState(false);
   const [templates, setTemplates] = useState<DriveFile[] | null>(null);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<DriveFile | null>(null);
@@ -110,9 +110,7 @@ export function WorkspaceShell() {
       setFiles(null);
       try {
         let query = folder.listQuery;
-        if (folder.key === "drive" && currentSubfolder) {
-          query = `folderId=${encodeURIComponent(currentSubfolder.id)}`;
-        } else if (folder.key === "supabase" && currentSubfolder) {
+        if (folder.key === "supabase" && currentSubfolder) {
           query = `${query}&path=${encodeURIComponent(currentSubfolder.id)}`;
         }
         const res = await fetch(`${folder.api}?${query}`);
@@ -144,20 +142,6 @@ export function WorkspaceShell() {
     setCreating(type);
     setError(null);
     try {
-      if (type === "folder" && activeFolder.key === "drive") {
-        const res = await fetch("/api/drive/list", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: name.trim(),
-            parentId: subfolder?.id ?? "root",
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
-        await loadFiles(activeFolder, subfolder);
-        return;
-      }
       const res = await fetch("/api/supabase-files", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -180,6 +164,58 @@ export function WorkspaceShell() {
       setError(err instanceof Error ? err.message : "Failed to create document");
     } finally {
       setCreating(null);
+    }
+  }
+
+  async function openDriveDialog() {
+    setDriveDialogOpen(true);
+    setDriveLoading(true);
+    setError(null);
+    setDriveFolders(null);
+    setDriveSelected(null);
+    try {
+      const res = await fetch("/api/drive/list?folderId=root");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
+      setDriveFolders(
+        (data.files ?? []).filter((file: DriveFile) => file.isFolder),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load Drive folders");
+      setDriveFolders([]);
+    } finally {
+      setDriveLoading(false);
+    }
+  }
+
+  // Import the selected Drive folder (recursively) into the documents bucket,
+  // under the current subfolder if one is open.
+  async function handleImportFromDrive() {
+    if (!driveSelected || importing) return;
+    setImporting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/drive/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: driveSelected.id,
+          path: subfolder?.id ?? "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Import failed: ${res.status}`);
+      setDriveDialogOpen(false);
+      const parts = [`${data.synced} synced`, `${data.skipped} already present`];
+      if (data.errors?.length) parts.push(`${data.errors.length} failed`);
+      window.alert(
+        `Imported "${driveSelected.name}" from Google Drive: ${parts.join(", ")}.`,
+      );
+      await loadFiles(activeFolder, subfolder);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to import from Drive");
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -464,6 +500,15 @@ export function WorkspaceShell() {
         >
           {creating === "folder" ? "Creating…" : "Add Folder"}
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-center"
+          onClick={openDriveDialog}
+          disabled={importing}
+        >
+          {importing ? "Importing…" : "Add from Google Drive"}
+        </Button>
         {FOLDERS.map((folder) => (
           <button
             key={folder.key}
@@ -580,6 +625,89 @@ export function WorkspaceShell() {
           </div>
         </div>
       )}
+      {driveDialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !importing) {
+              setDriveDialogOpen(false);
+            }
+          }}
+        >
+          <div
+            className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg border bg-card shadow-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add folder from Google Drive"
+          >
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <span className="text-sm font-semibold">
+                Add folder from Google Drive
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={() => setDriveDialogOpen(false)}
+                disabled={importing}
+              >
+                ✕
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <p className="mb-2 text-xs text-muted-foreground">
+                Pick a Drive folder — it and its documents will be copied into
+                {subfolder ? ` "${subfolder.name}"` : " Supabase"} (DOCX only,
+                subfolders included).
+              </p>
+              {driveLoading && (
+                <p className="text-sm text-muted-foreground">Loading Drive folders…</p>
+              )}
+              {!driveLoading && (driveFolders ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No folders found in your Google Drive root.
+                </p>
+              )}
+              {!driveLoading &&
+                (driveFolders ?? []).map((folder) => (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm ${
+                      driveSelected?.id === folder.id
+                        ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                        : "hover:bg-muted"
+                    }`}
+                    onClick={() => setDriveSelected(folder)}
+                  >
+                    <span aria-hidden>📁</span>
+                    <span className="truncate">{folder.name}</span>
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                      {formatDate(folder.modifiedTime)}
+                    </span>
+                  </button>
+                ))}
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t px-4 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDriveDialogOpen(false)}
+                disabled={importing}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleImportFromDrive}
+                disabled={!driveSelected || importing}
+              >
+                {importing ? "Importing…" : "Import"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <main className="flex min-w-0 flex-1 flex-col gap-3 p-3">
         <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-card">
           <div className="flex items-center gap-3 border-b px-4 py-3">
@@ -593,9 +721,7 @@ export function WorkspaceShell() {
               />
             </div>
             <span className="text-sm text-muted-foreground">
-              {activeFolder.key === "drive" && !subfolder
-                ? activeFolder.label
-                : subfolder?.name ?? activeFolder.label}
+              {subfolder?.name ?? activeFolder.label}
             </span>
             {subfolder && (
               <Button
@@ -759,67 +885,7 @@ export function WorkspaceShell() {
                     ]}
                   />
                 </div>
-              ) : file.isFolder ? (
-                <div
-                  key={file.id}
-                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
-                >
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 truncate text-left hover:underline"
-                    title={`Open folder ${file.name}`}
-                    onClick={() => {
-                      const next = [
-                        ...folderPath,
-                        ...(subfolder ? [subfolder] : []),
-                      ];
-                      setFolderPath(next);
-                      setSubfolder({ id: file.id, name: file.name });
-                      loadFiles(activeFolder, { id: file.id });
-                    }}
-                  >
-                    <span aria-hidden>📁 </span>
-                    {file.name}
-                  </button>
-                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
-                  <span className="text-muted-foreground">
-                    {formatDate(file.modifiedTime)}
-                  </span>
-                  <ThreeDotMenu
-                    onBusyChange={(busy) => setSyncing(busy ? file.id : null)}
-                    options={[
-                      {
-                        label: syncing === file.id ? "Syncing…" : "Sync to Supabase",
-                        disabled: syncing !== null,
-                        onClick: () =>
-                          handleSyncToSupabase({ folderId: file.id }),
-                      },
-                    ]}
-                  />
-                </div>
-              ) : (
-                <div
-                  key={file.id}
-                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
-                >
-                  <span className="truncate">{file.name}</span>
-                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
-                  <span className="text-muted-foreground">
-                    {formatDate(file.modifiedTime)}
-                  </span>
-                  <ThreeDotMenu
-                    onBusyChange={(busy) => setSyncing(busy ? file.id : null)}
-                    options={[
-                      {
-                        label: syncing === file.id ? "Syncing…" : "Sync to Supabase",
-                        disabled: syncing !== null,
-                        onClick: () =>
-                          handleSyncToSupabase({ docId: file.id }),
-                      },
-                    ]}
-                  />
-                </div>
-              ),
+              ) : null
             )}
           </div>
         </div>
