@@ -87,6 +87,13 @@ export function WorkspaceShell() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  // "New from Template" dialog state.
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templates, setTemplates] = useState<DriveFile[] | null>(null);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<DriveFile | null>(null);
+  const [templateDocName, setTemplateDocName] = useState("");
+  const [creatingFromTemplate, setCreatingFromTemplate] = useState(false);
   // Drag-and-drop move: id of the folder row currently hovered as a drop target.
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -171,6 +178,63 @@ export function WorkspaceShell() {
       setError(err instanceof Error ? err.message : "Failed to create document");
     } finally {
       setCreating(null);
+    }
+  }
+
+  async function openTemplateDialog() {
+    setTemplateDialogOpen(true);
+    setTemplatesLoading(true);
+    setError(null);
+    setTemplates(null);
+    setSelectedTemplate(null);
+    setTemplateDocName("");
+    try {
+      const res = await fetch(`${TEMPLATES.api}?${TEMPLATES.listQuery}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
+      const list = (data.files ?? []).filter(
+        (file: DriveFile) => !file.isFolder,
+      );
+      setTemplates(list);
+      if (list.length > 0) {
+        setSelectedTemplate(list[0]);
+        setTemplateDocName(`From ${list[0].name.replace(/\.docx$/i, "")}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load templates");
+      setTemplates([]);
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }
+
+  async function handleCreateFromTemplate() {
+    if (!selectedTemplate || creatingFromTemplate) return;
+    setCreatingFromTemplate(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: SUPABASE_BUCKET,
+          action: "createFromTemplate",
+          id: selectedTemplate.id,
+          name: templateDocName.trim() || "Untitled",
+          path: activeFolder.key === "supabase" ? (subfolder?.id ?? "") : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
+      setTemplateDialogOpen(false);
+      if (activeFolder.key === "supabase") {
+        await loadFiles(activeFolder, subfolder);
+      }
+      router.push(`/editor/${encodeURIComponent(data.id)}?source=supabase`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create from template");
+    } finally {
+      setCreatingFromTemplate(false);
     }
   }
 
@@ -321,6 +385,15 @@ export function WorkspaceShell() {
           variant="outline"
           size="sm"
           className="w-full justify-center"
+          onClick={openTemplateDialog}
+          disabled={creatingFromTemplate}
+        >
+          ⭐ New from Template
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-center"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading || activeFolder.key !== "supabase"}
           title={
@@ -376,6 +449,94 @@ export function WorkspaceShell() {
           Templates
         </button>
       </aside>
+      {templateDialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !creatingFromTemplate) {
+              setTemplateDialogOpen(false);
+            }
+          }}
+        >
+          <div
+            className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg border bg-card shadow-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-label="New document from template"
+          >
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <span className="text-sm font-semibold">New document from template</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={() => setTemplateDialogOpen(false)}
+                disabled={creatingFromTemplate}
+              >
+                ✕
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              {templatesLoading && (
+                <p className="text-sm text-muted-foreground">Loading templates…</p>
+              )}
+              {!templatesLoading && (templates ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No templates yet. Use "Make this as a template" on a document to
+                  add one.
+                </p>
+              )}
+              {!templatesLoading &&
+                (templates ?? []).map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm ${
+                      selectedTemplate?.id === template.id
+                        ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                        : "hover:bg-muted"
+                    }`}
+                    onClick={() => setSelectedTemplate(template)}
+                  >
+                    <span aria-hidden>⭐</span>
+                    <span className="truncate">{template.name}</span>
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                      {formatDate(template.modifiedTime)}
+                    </span>
+                  </button>
+                ))}
+            </div>
+            <div className="flex items-center gap-2 border-t px-4 py-3">
+              <div className="flex-1">
+                <Input
+                  value={templateDocName}
+                  onChange={(event) => setTemplateDocName(event.target.value)}
+                  placeholder="Document name"
+                  disabled={creatingFromTemplate}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") handleCreateFromTemplate();
+                  }}
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setTemplateDialogOpen(false)}
+                disabled={creatingFromTemplate}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleCreateFromTemplate}
+                disabled={!selectedTemplate || creatingFromTemplate}
+              >
+                {creatingFromTemplate ? "Creating…" : "Create"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <main className="flex min-w-0 flex-1 flex-col gap-3 p-3">
         <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-card">
           <div className="flex items-center gap-3 border-b px-4 py-3">

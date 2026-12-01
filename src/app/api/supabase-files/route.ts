@@ -10,6 +10,8 @@ import { createClient } from "@/lib/supabase/server";
  *        whole folder, recursively) to targetPath ("" = bucket root)
  * POST   { folderId, action: "makeTemplate", id } — copy a document into the
  *        "template" folder of the same bucket (folder created if missing)
+ * POST   { folderId, action: "createFromTemplate", id, name, path } — copy a
+ *        template file into a new document (optionally inside a subfolder path)
  * POST   multipart/form-data { file, folderId?, path? } — upload an existing
  *        .docx or .pdf file (the only accepted types)
  */
@@ -98,7 +100,7 @@ export async function POST(request: Request) {
     name?: string;
     type?: "file" | "folder";
     path?: string;
-    action?: "move" | "makeTemplate";
+    action?: "move" | "makeTemplate" | "createFromTemplate";
     id?: string;
     targetPath?: string;
   } | null;
@@ -113,6 +115,10 @@ export async function POST(request: Request) {
 
   if (body?.action === "makeTemplate") {
     return handleMakeTemplate(supabase, bucket, body);
+  }
+
+  if (body?.action === "createFromTemplate") {
+    return handleCreateFromTemplate(supabase, bucket, body);
   }
 
   if (body?.type === "folder") {
@@ -211,6 +217,42 @@ async function handleMakeTemplate(
   }
 
   return NextResponse.json({ ok: true, id: targetPath, name: sourceName });
+}
+
+/**
+ * Copy a template file from the "template" folder into a new document. The
+ * copy is placed at the requested path ("" = bucket root) under the given
+ * name, with ".docx" appended if the template name implied it.
+ */
+async function handleCreateFromTemplate(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  body: { id?: string; name?: string; path?: string },
+) {
+  const templatePath = body.id?.replace(/^\/+|\/+$/g, "");
+  if (!templatePath || !templatePath.startsWith(`${TEMPLATE_FOLDER}/`)) {
+    return NextResponse.json(
+      { error: "id must be a template object path" },
+      { status: 400 },
+    );
+  }
+  const templateName = templatePath.split("/").pop() ?? templatePath;
+  const basePath = body.path?.replace(/^\/+|\/+$/g, "") ?? "";
+  const rawName = body.name?.trim() || `From ${templateName}`;
+  const target = `${basePath ? `${basePath}/` : ""}${
+    rawName.replace(/\.docx$/i, "")
+  }.docx`;
+
+  try {
+    await copyObject(supabase, bucket, templatePath, target);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Copy from template failed" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ ok: true, id: target, name: target }, { status: 201 });
 }
 
 /** Recursively copy an object (or a folder's whole subtree) to a new path. */
