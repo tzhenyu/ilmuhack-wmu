@@ -533,7 +533,7 @@ export function WorkspaceShell() {
                   className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
                 >
                   <Link
-                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase`}
+                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase&template=1`}
                     className="truncate hover:underline"
                     title={`Open ${file.name} in editor`}
                   >

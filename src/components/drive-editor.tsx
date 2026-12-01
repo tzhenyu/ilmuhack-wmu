@@ -22,6 +22,7 @@ type DocSource = "drive" | "supabase";
 type EditorProps = {
   docId: string;
   source: DocSource;
+  isTemplate?: boolean;
 };
 
 type TemplateField = {
@@ -37,7 +38,7 @@ type EditorUser = {
   email: string;
 };
 
-export default function DriveEditor({ docId, source }: EditorProps) {
+export default function DriveEditor({ docId, source, isTemplate = false }: EditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const superdocRef = useRef<SuperDocInstance | null>(null);
@@ -345,23 +346,25 @@ export default function DriveEditor({ docId, source }: EditorProps) {
           className="superdoc-toolbar min-w-0 flex-1"
         />
         <div className="flex shrink-0 items-center gap-2 border-l pl-3">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setShowFields((v) => !v)}
-            className="gap-1.5"
-          >
-            <Sparkles className="size-4" />
-            Template fields
-            {fields.length > 0 && (
-              <Badge variant="secondary" className="ml-0.5 px-1.5">
-                {fields.length}
-              </Badge>
-            )}
-            <ChevronDown
-              className={`size-3.5 transition-transform ${showFields ? "rotate-180" : ""}`}
-            />
-          </Button>
+          {isTemplate && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowFields((v) => !v)}
+              className="gap-1.5"
+            >
+              <Sparkles className="size-4" />
+              Template fields
+              {fields.length > 0 && (
+                <Badge variant="secondary" className="ml-0.5 px-1.5">
+                  {fields.length}
+                </Badge>
+              )}
+              <ChevronDown
+                className={`size-3.5 transition-transform ${showFields ? "rotate-180" : ""}`}
+              />
+            </Button>
+          )}
         </div>
       </div>
 

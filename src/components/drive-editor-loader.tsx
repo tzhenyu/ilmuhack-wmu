@@ -16,9 +16,18 @@ export type DocSource = "drive" | "supabase";
 export function DriveEditorLoader({
   docId,
   source,
+  isTemplate,
 }: {
   docId: string;
   source: DocSource;
+  isTemplate?: boolean;
 }) {
-  return <DriveEditor docId={docId} source={source} />;
+  // Template-fields UI is reserved for documents opened from the Templates
+  // folder. Detection uses the explicit flag from the listing links because
+  // Next.js mangles %2F in dynamic route segments, making a `template/`
+  // prefix check on docId unreliable.
+  const isTemplateDoc =
+    isTemplate ??
+    (source === "supabase" && docId.startsWith("template/"));
+  return <DriveEditor docId={docId} source={source} isTemplate={isTemplateDoc} />;
 }

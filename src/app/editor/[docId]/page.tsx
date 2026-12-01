@@ -10,10 +10,10 @@ async function EditorWithAuth({
   searchParams,
 }: {
   params: Promise<{ docId: string }>;
-  searchParams: Promise<{ source?: string }>;
+  searchParams: Promise<{ source?: string; template?: string }>;
 }) {
   const { docId } = await params;
-  const { source } = await searchParams;
+  const { source, template } = await searchParams;
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
@@ -21,6 +21,7 @@ async function EditorWithAuth({
     <DriveEditorLoader
       docId={docId}
       source={source === "supabase" ? "supabase" : "drive"}
+      isTemplate={template === "1" || undefined}
     />
   );
 }
@@ -30,7 +31,7 @@ export default function EditorPage({
   searchParams,
 }: {
   params: Promise<{ docId: string }>;
-  searchParams: Promise<{ source?: string }>;
+  searchParams: Promise<{ source?: string; template?: string }>;
 }) {
   return (
     <div className="h-screen">
