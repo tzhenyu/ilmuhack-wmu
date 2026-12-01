@@ -3,7 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 
 /**
  * GET /api/company-profiles?company=<folder name>
- * Returns the merged company_profiles row for the company folder.
+ *   Returns the merged company_profiles row for the company folder.
+ * GET /api/company-profiles
+ *   Returns a light list of all profiles (for pickers/dropdowns).
  */
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -14,7 +16,14 @@ export async function GET(request: Request) {
 
   const company = new URL(request.url).searchParams.get("company");
   if (!company) {
-    return NextResponse.json({ error: "company is required" }, { status: 400 });
+    const { data, error } = await supabase
+      .from("company_profiles")
+      .select("id, folder_name, company_name, registration_no")
+      .order("company_name", { ascending: true });
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ companies: data ?? [] });
   }
 
   // Match the explorer folder this profile was built from (or the company

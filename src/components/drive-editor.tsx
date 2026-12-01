@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, FileText, Sparkles } from "lucide-react";
+import { ChevronDown, FileText, Sparkles, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 
 type SuperDocInstance = {
@@ -29,8 +30,27 @@ type TemplateField = {
   tag: string;
   alias: string;
   text: string;
-  target: Record<string, unknown>;
+  target: unknown;
 };
+
+// Profile fields offered as template fields, in display order.
+const PROFILE_KEYS = [
+  "company_name",
+  "former_name",
+  "name_change_date",
+  "registration_no",
+  "incorporation_date",
+  "company_type",
+  "status",
+  "registered_address",
+  "business_address",
+  "postcode",
+  "place_of_incorporation",
+  "business_activities",
+  "issued_capital_cash",
+  "issued_capital_non_cash",
+] as const;
+
 
 type EditorUser = {
   id: string;
@@ -52,7 +72,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [fields, setFields] = useState<TemplateField[]>([]);
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
-  const [fieldName, setFieldName] = useState("");
+  const [profileKey, setProfileKey] = useState<string>("");
   const [showFields, setShowFields] = useState(isTemplate);
   const markDirty = useCallback(() => setDirty(true), []);
 
@@ -74,10 +94,15 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   }, []);
 
   // Wrap the current text selection in a tagged inline content control so it
-  // becomes a form-fillable template field (persisted as a Word SDT).
+  // becomes a form-fillable template field (persisted as a Word SDT). The tag
+  // comes from the picked company-profile field key.
   async function handleMakeField() {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || fieldBusy) return;
+    if (!profileKey) {
+      setFieldNotice("Pick a profile field first.");
+      return;
+    }
     setFieldBusy(true);
     setFieldNotice(null);
     try {
@@ -87,28 +112,59 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         setFieldNotice("Select the text you want to turn into a field first.");
         return;
       }
-      const name = fieldName.trim();
-      const tag =
-        name ||
-        `field_${(fields.length + 1).toString().padStart(2, "0")}`;
       const receipt = await doc.create.contentControl({
         kind: "inline",
         controlType: "text",
-        tag,
-        alias: name || tag,
+        tag: profileKey,
+        alias: profileKey,
         at: target,
       });
       if (receipt && receipt.success === false) {
         setFieldNotice("This selection can't become a field (try plain text).");
         return;
       }
-      setFieldName("");
+      setProfileKey("");
       await refreshFields();
       markDirty();
       setFieldNotice(null);
     } catch (err) {
       setFieldNotice(
         err instanceof Error ? err.message : "Could not create the field.",
+      );
+    } finally {
+      setFieldBusy(false);
+    }
+  }
+
+  // Remove a field: unwrap the content control so the text stays in the doc.
+  async function handleDeleteField(tag: string) {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || fieldBusy) return;
+    setFieldBusy(true);
+    setFieldNotice(null);
+    try {
+      const matches = await doc.contentControls.selectByTag({ tag });
+      const items: Array<Record<string, any>> = Array.isArray(matches)
+        ? matches
+        : (matches?.items ?? []);
+      if (items.length === 0) {
+        setFieldNotice(`No field found for "${tag}".`);
+        return;
+      }
+      for (const item of items) {
+        const receipt = await doc.contentControls.unwrap({
+          target: item.target,
+        });
+        if (receipt && receipt.success === false) {
+          setFieldNotice(`Could not delete "${tag}".`);
+          return;
+        }
+      }
+      await refreshFields();
+      markDirty();
+    } catch (err) {
+      setFieldNotice(
+        err instanceof Error ? err.message : "Could not delete the field.",
       );
     } finally {
       setFieldBusy(false);
@@ -403,17 +459,27 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             </div>
 
             <div className="flex flex-col gap-2">
-              <Input
-                value={fieldName}
-                onChange={(event) => setFieldName(event.target.value)}
-                placeholder="Field name (e.g. client_name)"
-                className="h-8 rounded-full"
-              />
+              <Select
+                value={profileKey}
+                onValueChange={(value) => setProfileKey(value ?? "")}
+                disabled={status !== "ready"}
+              >
+                <SelectTrigger className="w-full text-xs">
+                  <SelectValue placeholder="Profile field" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROFILE_KEYS.map((key) => (
+                    <SelectItem key={key} value={key} className="text-xs">
+                      {key}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={handleMakeField}
-                disabled={status !== "ready" || fieldBusy}
+                disabled={status !== "ready" || fieldBusy || !profileKey}
                 className="rounded-full"
                 title="Select text in the document, then click to make it a template field"
               >
@@ -435,6 +501,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                       <span className="truncate text-xs font-medium" title={field.alias}>
                         {field.tag}
                       </span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                        title={`Delete field "${field.tag}" (keeps its text)`}
+                        disabled={status !== "ready" || fieldBusy}
+                        onClick={() => void handleDeleteField(field.tag)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
                     </div>
                     <Input
                       defaultValue={field.text}
