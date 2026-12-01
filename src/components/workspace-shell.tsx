@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChatDemo } from "@/components/chat-demo";
+import { CompanyInfoPanel } from "@/components/company-info-panel";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -824,6 +825,9 @@ export function WorkspaceShell() {
         </div>
       </main>
       <aside className="hidden w-80 shrink-0 border-l p-3 xl:block">
+        <CompanyInfoPanel
+          company={activeFolder.key === "supabase" ? (subfolder?.id ?? null) : null}
+        />
         <ChatDemo />
       </aside>
     </div>
