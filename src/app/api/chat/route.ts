@@ -11,5 +11,5 @@ export async function POST(req: Request) {
     messages: modelMessages,
   });
 
-  return result.toTextStreamResponse();
+  return result.toUIMessageStreamResponse();
 }
