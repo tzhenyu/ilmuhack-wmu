@@ -160,3 +160,8 @@
   margin-inline: auto;
   border: 1px solid #dadce0 !important;
 }
+/* Always show template-field labels: the docx-engine stylesheet hides the
+   ts-sdt-label chip unless the control is hovered (.ts-sdt:hover>.ts-sdt-label) */
+.superdoc-canvas .ts-sdt>.ts-sdt-label {
+  display: inline-flex !important;
+}

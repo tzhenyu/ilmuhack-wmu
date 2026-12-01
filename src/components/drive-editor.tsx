@@ -53,7 +53,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
   const [fieldName, setFieldName] = useState("");
-  const [showFields, setShowFields] = useState(false);
+  const [showFields, setShowFields] = useState(isTemplate);
   const markDirty = useCallback(() => setDirty(true), []);
 
   const refreshFields = useCallback(async () => {
