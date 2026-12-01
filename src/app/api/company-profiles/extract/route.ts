@@ -158,8 +158,10 @@ async function extractForCompany(
     .eq("status", "ready");
   if (error) throw new Error(error.message);
 
+  // company_name starts null so the extracted name (from the file) wins;
+  // the folder name is only a fallback if no document states it.
   const profile: Record<string, unknown> = {
-    company_name: company,
+    company_name: null,
     officers: [],
     shareholders: [],
   };
@@ -207,6 +209,12 @@ async function extractForCompany(
   }
 
   if (regNo) profile.registration_no = regNo;
+  if (!profile.company_name) {
+    // No document stated the name — fall back to the folder name.
+    profile.company_name = company;
+    delete profile.company_name_source;
+    delete profile.company_name_source_date;
+  }
 
   // ON CONFLICT can't use the partial unique indexes in the migration, so
   // find the existing row explicitly (by reg. no. when known, else by name)
