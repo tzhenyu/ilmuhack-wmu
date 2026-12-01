@@ -128,3 +128,35 @@
     @apply font-sans;
   }
 }
+/* Google Docs-style editor chrome */
+.superdoc-canvas .superdoc-container {
+  background: transparent;
+}
+.superdoc-canvas .superdoc-container .superdoc-document {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 4px 14px rgb(0 0 0 / 0.08) !important;
+  border-radius: 4px;
+}
+/* Make SuperDoc's own toolbar blend into the Docs-style pill */
+.superdoc-toolbar .superdoc-toolbar-wrapper {
+  border: none !important;
+  background: transparent !important;
+}
+/* Toolbar scrolls inside its pill instead of overflowing the viewport */
+.superdoc-toolbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+/* Document page gets a visible border line like a real sheet of paper */
+.superdoc-canvas .superdoc-container .superdoc-document {
+  border: 1px solid var(--border) !important;
+}
+/* SuperDoc v2 renders .superdoc inside an anonymous zero-width wrapper;
+   normalize that wrapper and center the sheet so nothing spills sideways */
+.superdoc-canvas .superdoc-container > div {
+  width: 100%;
+}
+.superdoc-canvas .superdoc-container .superdoc {
+  margin-inline: auto;
+  border: 1px solid #dadce0 !important;
+}

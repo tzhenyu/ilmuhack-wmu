@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { ChevronDown, FileText, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 
 type SuperDocInstance = {
@@ -50,6 +52,7 @@ export default function DriveEditor({ docId, source }: EditorProps) {
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
   const [fieldName, setFieldName] = useState("");
+  const [showFields, setShowFields] = useState(false);
   const markDirty = useCallback(() => setDirty(true), []);
 
   const refreshFields = useCallback(async () => {
@@ -289,94 +292,151 @@ export default function DriveEditor({ docId, source }: EditorProps) {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between gap-4 border-b px-4 py-2">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <Link href="/" className="shrink-0 text-sm text-muted-foreground hover:underline">
-            ← Home
+    <div className="flex h-full flex-col bg-background">
+      {/* Docs-style header: doc icon, title, status, save */}
+      <header className="flex items-center justify-between gap-4 px-4 pt-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+            title="Back to home"
+          >
+            <FileText className="size-5 text-primary" />
           </Link>
-          <span className="truncate text-sm font-medium">{docName}</span>
-          {status === "loading" && (
-            <span className="text-xs text-muted-foreground">Opening…</span>
-          )}
-          {savedAt && (
-            <span className="text-xs text-muted-foreground">Saved {savedAt}</span>
-          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-lg leading-6 text-foreground">
+                {docName}
+              </span>
+              {status === "loading" && (
+                <span className="text-xs text-muted-foreground">Opening…</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {savedAt ? (
+                <span>Saved {savedAt}</span>
+              ) : dirty ? (
+                <span>Unsaved changes</span>
+              ) : (
+                <span>All changes saved</span>
+              )}
+              {error && (
+                <span className="truncate text-destructive" title={error}>
+                  {error}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {error && (
-            <span className="truncate text-xs text-destructive" title={error}>
-              {error}
-            </span>
-          )}
+        <Button
+          size="sm"
+          onClick={handleSave}
+          disabled={status !== "ready" || saving}
+          className="rounded-full px-5"
+        >
+          {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+        </Button>
+      </header>
+
+      {/* Full-width toolbar row: SuperDoc tools + template fields + save */}
+      <div className="mt-3 flex items-center gap-2 border-y bg-muted/40 px-4 py-1.5">
+        <div
+          ref={toolbarRef}
+          className="superdoc-toolbar min-w-0 flex-1"
+        />
+        <div className="flex shrink-0 items-center gap-2 border-l pl-3">
           <Button
             size="sm"
-            onClick={handleSave}
-            disabled={status !== "ready" || saving}
+            variant="ghost"
+            onClick={() => setShowFields((v) => !v)}
+            className="gap-1.5"
           >
-            {saving ? "Saving…" : dirty ? (source === "supabase" ? "Save to Supabase" : "Save to Drive") : "Save"}
+            <Sparkles className="size-4" />
+            Template fields
+            {fields.length > 0 && (
+              <Badge variant="secondary" className="ml-0.5 px-1.5">
+                {fields.length}
+              </Badge>
+            )}
+            <ChevronDown
+              className={`size-3.5 transition-transform ${showFields ? "rotate-180" : ""}`}
+            />
           </Button>
         </div>
-      </header>
-      <div ref={toolbarRef} className="superdoc-toolbar border-b" />
-      <div className="flex items-start gap-2 border-b px-4 py-2">
-        <Input
-          value={fieldName}
-          onChange={(event) => setFieldName(event.target.value)}
-          placeholder="Field name (e.g. client_name)"
-          className="h-8 w-56"
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handleMakeField}
-          disabled={status !== "ready" || fieldBusy}
-          title="Select text in the document, then click to make it a template field"
-        >
-          {fieldBusy ? "Working…" : "Make field from selection"}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void refreshFields()}
-          disabled={status !== "ready"}
-        >
-          Refresh fields
-        </Button>
-        {fieldNotice && (
-          <span className="text-xs text-destructive">{fieldNotice}</span>
-        )}
       </div>
-      {fields.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-b bg-muted/40 px-4 py-2">
-          {fields.map((field, index) => (
-            <div
-              key={`${field.tag}-${index}`}
-              className="flex items-center gap-1 rounded border bg-background px-2 py-1"
+
+      {/* Template field tools drop down from the toolbar row */}
+      {showFields && (
+        <div className="border-b bg-muted/30 px-4 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={fieldName}
+              onChange={(event) => setFieldName(event.target.value)}
+              placeholder="Field name (e.g. client_name)"
+              className="h-8 w-56 rounded-full"
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleMakeField}
+              disabled={status !== "ready" || fieldBusy}
+              className="rounded-full"
+              title="Select text in the document, then click to make it a template field"
             >
-              <span className="text-xs font-medium" title={field.alias}>
-                {field.tag}
-              </span>
-              <Input
-                defaultValue={field.text}
-                placeholder="value"
-                className="h-6 w-36 text-xs"
-                onBlur={(event) =>
-                  void handleFillField(field.tag, event.target.value)
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void handleFillField(field.tag, event.currentTarget.value);
-                  }
-                }}
-              />
+              {fieldBusy ? "Working…" : "Make field from selection"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void refreshFields()}
+              disabled={status !== "ready"}
+              className="rounded-full"
+            >
+              Refresh fields
+            </Button>
+            {fieldNotice && (
+              <span className="text-xs text-destructive">{fieldNotice}</span>
+            )}
+          </div>
+          {fields.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {fields.map((field, index) => (
+                <div
+                  key={`${field.tag}-${index}`}
+                  className="flex items-center gap-1.5 rounded-full border bg-background py-1 pl-3 pr-1"
+                >
+                  <span className="text-xs font-medium" title={field.alias}>
+                    {field.tag}
+                  </span>
+                  <Input
+                    defaultValue={field.text}
+                    placeholder="value"
+                    className="h-6 w-36 rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
+                    onBlur={(event) =>
+                      void handleFillField(field.tag, event.target.value)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void handleFillField(field.tag, event.currentTarget.value);
+                      }
+                    }}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
-      <div className="relative min-h-0 flex-1 overflow-auto">
-        <div ref={containerRef} className="superdoc-container h-full w-full" />
+
+      {/* Gray canvas with the document page centered, like Docs */}
+      <div className="relative min-h-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas">
+        <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col px-4 py-6">
+          <div
+            ref={containerRef}
+            className="superdoc-container min-h-0 flex-1 [&_.superdoc-document]:!bg-transparent"
+          />
+        </div>
       </div>
     </div>
   );
