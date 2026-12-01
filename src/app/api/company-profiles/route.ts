@@ -14,8 +14,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
-  const company = new URL(request.url).searchParams.get("company");
-  if (!company) {
+  const rawCompany = new URL(request.url).searchParams.get("company");
+  if (!rawCompany) {
     const { data, error } = await supabase
       .from("company_profiles")
       .select("id, folder_name, company_name, registration_no")
@@ -25,6 +25,12 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ companies: data ?? [] });
   }
+
+  // Strip the user-folder prefix if the client passed the folder id echoed
+  // from the file listing ("{uid}/company ab" → "company ab").
+  const company = rawCompany
+    .replace(/^\/+|\/+$/g, "")
+    .replace(new RegExp(`^${auth.user.id}/`), "");
 
   // Match the explorer folder this profile was built from (or the company
   // name / registration no. for direct lookups).

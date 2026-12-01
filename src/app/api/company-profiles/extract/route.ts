@@ -253,13 +253,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
-  const { company }: { company?: string } = await req.json().catch(() => ({}));
-  if (!company) {
+  const { company: rawCompany }: { company?: string } = await req.json().catch(() => ({}));
+  if (!rawCompany) {
     return NextResponse.json(
       { error: "Pass { company: \"<folder name>\" } or \"*\" for all companies" },
       { status: 400 },
     );
   }
+  // The UI may pass the folder id echoed from the file listing, which now
+  // includes the user-folder prefix ("{uid}/company ab"). doc_contents rows
+  // store the bare first segment after the uid, so strip it.
+  const uid = auth.user.id;
+  const company =
+    rawCompany === "*"
+      ? "*"
+      : rawCompany.replace(/^\/+|\/+$/g, "").replace(new RegExp(`^${uid}/`), "");
 
   try {
     if (company === "*") {
