@@ -73,7 +73,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
   const [profileKey, setProfileKey] = useState<string>("");
-  const [showFields, setShowFields] = useState(isTemplate);
+  const [showFields, setShowFields] = useState(true);
   const markDirty = useCallback(() => setDirty(true), []);
 
   const refreshFields = useCallback(async () => {
@@ -402,7 +402,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           className="superdoc-toolbar min-w-0 flex-1"
         />
           <div className="flex items-center gap-2 border-l pl-3">
-          {isTemplate && (
             <Button
               size="sm"
               variant="ghost"
@@ -420,7 +419,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 className={`size-3.5 transition-transform ${showFields ? "rotate-180" : ""}`}
               />
             </Button>
-          )}
         </div>
       </div>
 
@@ -435,7 +433,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           </div>
         </div>
 
-        {isTemplate && showFields && (
+        {showFields && (
           <aside className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -458,6 +456,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               </Button>
             </div>
 
+            {isTemplate && (
             <div className="flex flex-col gap-2">
               <Select
                 value={profileKey}
@@ -489,6 +488,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 <span className="text-xs text-destructive">{fieldNotice}</span>
               )}
             </div>
+            )}
 
             {fields.length > 0 ? (
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
@@ -501,6 +501,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                       <span className="truncate text-xs font-medium" title={field.alias}>
                         {field.tag}
                       </span>
+                      {isTemplate && (
                       <Button
                         size="icon"
                         variant="ghost"
@@ -511,6 +512,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
+                      )}
                     </div>
                     <Input
                       defaultValue={field.text}
