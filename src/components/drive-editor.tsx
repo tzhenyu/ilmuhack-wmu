@@ -33,6 +33,8 @@ type TemplateField = {
   target: unknown;
 };
 
+type CompanyProfile = Record<string, string | null>;
+
 // Profile fields offered as template fields, in display order.
 const PROFILE_KEYS = [
   "company_name",
@@ -73,6 +75,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
   const [profileKey, setProfileKey] = useState<string>("");
+  const [company, setCompany] = useState<string | null>(null);
+  const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [showFields, setShowFields] = useState(true);
   const markDirty = useCallback(() => setDirty(true), []);
 
@@ -209,6 +213,40 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
+
+  // The company folder is the first path segment of the Supabase object path
+  // (same convention the doc_contents company column uses). Load the
+  // LLM-extracted company profile so field inputs can suggest its values.
+  useEffect(() => {
+    if (source !== "supabase") {
+      setCompany(null);
+      setProfile(null);
+      return;
+    }
+    const first = decodeURIComponent(docId).split("/")[0];
+    if (!first) {
+      setCompany(null);
+      setProfile(null);
+      return;
+    }
+    setCompany(first);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/company-profiles?company=${encodeURIComponent(first)}`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { profile?: CompanyProfile | null };
+        if (!cancelled) setProfile(data.profile ?? null);
+      } catch {
+        // Profile suggestions are optional; ignore fetch failures.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [docId, source]);
 
   useEffect(() => {
     let cancelled = false;
@@ -495,7 +533,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 {fields.map((field, index) => (
                   <div
                     key={`${field.tag}-${index}`}
-                    className="rounded-full border bg-background py-1 pl-3 pr-1"
+                    className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-xs font-medium" title={field.alias}>
@@ -528,6 +566,20 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         }
                       }}
                     />
+                    {profile?.[field.tag] ? (
+                      <button
+                        type="button"
+                        className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
+                        title="Fill with the value extracted from this company's files"
+                        disabled={status !== "ready" || fieldBusy}
+                        onClick={() =>
+                          void handleFillField(field.tag, profile[field.tag] ?? "")
+                        }
+                      >
+                        <Sparkles className="size-3 shrink-0" />
+                        <span className="truncate">{profile[field.tag]}</span>
+                      </button>
+                    ) : null}
                   </div>
                 ))}
               </div>
