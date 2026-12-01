@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/server";
+import { verifyDriveAccess } from "@/lib/google/drive";
 
 export default async function Home() {
   const supabase = await createClient();
@@ -12,6 +13,8 @@ export default async function Home() {
   if (!data.user) {
     redirect("/login");
   }
+
+  const drive = await verifyDriveAccess();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 p-8 font-sans">
@@ -34,6 +37,9 @@ export default async function Home() {
           <Badge variant="secondary">AI SDK</Badge>
           <Badge variant="secondary">shadcn/ui</Badge>
           <Badge variant="secondary">Supabase</Badge>
+          <Badge variant={drive.connected ? "default" : "secondary"}>
+            Google Drive {drive.connected ? "connected" : "not connected"}
+          </Badge>
         </div>
       </div>
       <Separator className="max-w-2xl" />

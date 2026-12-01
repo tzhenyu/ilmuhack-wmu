@@ -66,6 +66,12 @@ export function LoginForm() {
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
+        scopes:
+          "openid email profile https://www.googleapis.com/auth/drive",
+        queryParams: {
+          access_type: "offline",
+          prompt: "consent",
+        },
       },
     });
 
