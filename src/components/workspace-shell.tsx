@@ -1,0 +1,449 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ChatDemo } from "@/components/chat-demo";
+import { ThreeDotMenu } from "@/components/three-dot-menu";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type DriveFile = {
+  id: string;
+  name: string;
+  isFolder?: boolean;
+  mimeType: string;
+  size: string | number | null;
+  modifiedTime: string | null;
+};
+
+type Folder = {
+  key: "supabase" | "drive";
+  label: string;
+  api: string;
+  listQuery: string;
+  editable: boolean;
+};
+
+const SUPABASE_BUCKET = "documents";
+
+const FOLDERS: Folder[] = [
+  {
+    key: "supabase",
+    label: "Supabase",
+    api: "/api/supabase-files",
+    listQuery: `folderId=${SUPABASE_BUCKET}`,
+    editable: true,
+  },
+  {
+    key: "drive",
+    label: "Google Drive",
+    api: "/api/drive/list",
+    listQuery: "folderId=root",
+    editable: false,
+  },
+];
+
+function formatSize(size: string | number | null) {
+  if (size == null) return "—";
+  const bytes = Number(size);
+  if (Number.isNaN(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} kb`;
+  return `${(kb / 1024).toFixed(1)} Mb`;
+}
+
+function formatDate(date: string | null) {
+  if (!date) return "—";
+  return new Date(date).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function WorkspaceShell() {
+  const router = useRouter();
+  const [activeFolder, setActiveFolder] = useState<Folder>(FOLDERS[0]);
+  const [files, setFiles] = useState<DriveFile[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState<"file" | "folder" | null>(null);
+  // Current subfolder (per tab) and ancestor stack for "back" navigation.
+  const [subfolder, setSubfolder] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
+
+  const loadFiles = useCallback(
+    // `currentSubfolder` is passed explicitly instead of read from state:
+    // callers navigate with setSubfolder + immediate reload, and the state
+    // update wouldn't be visible to this closure yet.
+    async (folder: Folder, currentSubfolder?: { id: string } | null) => {
+      setLoading(true);
+      setError(null);
+      setFiles(null);
+      try {
+        let query = folder.listQuery;
+        if (folder.key === "drive" && currentSubfolder) {
+          query = `folderId=${encodeURIComponent(currentSubfolder.id)}`;
+        } else if (folder.key === "supabase" && currentSubfolder) {
+          query = `${query}&path=${encodeURIComponent(currentSubfolder.id)}`;
+        }
+        const res = await fetch(`${folder.api}?${query}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
+        setFiles(data.files ?? []);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load files");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setSubfolder(null);
+    setFolderPath([]);
+    loadFiles(activeFolder);
+  }, [activeFolder, loadFiles]);
+
+  async function handleCreate(type: "file" | "folder") {
+    if (creating) return;
+    const name =
+      type === "folder"
+        ? window.prompt("Folder name")
+        : window.prompt("Document name", "Untitled");
+    if (!name || !name.trim()) return;
+    setCreating(type);
+    setError(null);
+    try {
+      if (type === "folder" && activeFolder.key === "drive") {
+        const res = await fetch("/api/drive/list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim(),
+            parentId: subfolder?.id ?? "root",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
+        await loadFiles(activeFolder, subfolder);
+        return;
+      }
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: SUPABASE_BUCKET,
+          name: name.trim(),
+          type,
+          path: activeFolder.key === "supabase" ? (subfolder?.id ?? "") : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
+      await loadFiles(activeFolder, subfolder);
+      if (type === "file") {
+        router.push(
+          `/editor/${encodeURIComponent(data.id)}?source=supabase`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create document");
+    } finally {
+      setCreating(null);
+    }
+  }
+
+  async function handleDelete(file: DriveFile) {
+    if (deletingId) return;
+    setDeletingId(file.id);
+    setError(null);
+    try {
+      // Send the object path as a query param: folder markers like
+      // "name/.placeholder" contain a slash that doesn't survive being
+      // encoded into a Next.js dynamic route segment.
+      const res = await fetch(
+        `/api/supabase-files/${encodeURIComponent(file.id)}?path=${encodeURIComponent(
+          file.isFolder ? `${file.id}/.placeholder` : file.id,
+        )}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Delete failed: ${res.status}`);
+      await loadFiles(activeFolder, subfolder);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete document");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleSyncToSupabase(payload: {
+    docId?: string;
+    folderId?: string;
+    path?: string;
+  }) {
+    if (syncing) return;
+    setSyncing("bulk");
+    setError(null);
+    try {
+      const res = await fetch("/api/drive/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Sync failed: ${res.status}`);
+      const parts = [`${data.synced} synced`, `${data.skipped} already present`];
+      if (data.errors?.length) parts.push(`${data.errors.length} failed`);
+      window.alert(`Drive → Supabase sync: ${parts.join(", ")}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to sync documents");
+    } finally {
+      setSyncing(null);
+    }
+  }
+
+  const visible = (files ?? []).filter((file) =>
+    file.name.toLowerCase().includes(query.toLowerCase()),
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className="flex w-48 shrink-0 flex-col gap-1 border-r p-2">
+        <Button
+          variant="default"
+          size="sm"
+          className="w-full justify-center"
+          onClick={() => handleCreate("file")}
+          disabled={creating !== null}
+        >
+          {creating === "file" ? "Creating…" : "Add New"}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-center"
+          onClick={() => handleCreate("folder")}
+          disabled={creating !== null}
+        >
+          {creating === "folder" ? "Creating…" : "Add Folder"}
+        </Button>
+        {FOLDERS.map((folder) => (
+          <button
+            key={folder.key}
+            type="button"
+            onClick={() => setActiveFolder(folder)}
+            className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
+              folder.key === activeFolder.key
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            <span aria-hidden>📁</span>
+            {folder.label}
+          </button>
+        ))}
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col gap-3 p-3">
+        <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-card">
+          <div className="flex items-center gap-3 border-b px-4 py-3">
+            <span className="text-sm font-semibold">Files</span>
+            <div className="max-w-sm flex-1">
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search"
+                className="h-8"
+              />
+            </div>
+            <span className="text-sm text-muted-foreground">
+              {activeFolder.key === "drive" && !subfolder
+                ? activeFolder.label
+                : subfolder?.name ?? activeFolder.label}
+            </span>
+            {subfolder && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const next = folderPath.slice(0, -1);
+                  const parent = next[next.length - 1] ?? null;
+                  setFolderPath(next);
+                  setSubfolder(parent);
+                  loadFiles(activeFolder, parent);
+                }}
+                disabled={loading}
+              >
+                ← Back
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => loadFiles(activeFolder, subfolder)}
+              disabled={loading}
+            >
+              Refresh
+            </Button>
+          </div>
+          <div className="grid grid-cols-[1fr_100px_120px_70px] border-b bg-muted/50 px-4 py-2 text-sm font-medium">
+            <span>Name</span>
+            <span>Size</span>
+            <span>Date</span>
+            <span />
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {loading && (
+              <p className="px-4 py-3 text-sm text-muted-foreground">Loading files…</p>
+            )}
+            {error && <p className="px-4 py-3 text-sm text-destructive">{error}</p>}
+            {!loading && !error && visible.length === 0 && (
+              <p className="px-4 py-3 text-sm text-muted-foreground">No files found.</p>
+            )}
+            {visible.map((file) =>
+              file.isFolder && activeFolder.editable ? (
+                <div
+                  key={file.id}
+                  className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                >
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 truncate text-left hover:underline"
+                    title={`Open folder ${file.name}`}
+                    onClick={() => {
+                      const next = [
+                        ...folderPath,
+                        ...(subfolder ? [subfolder] : []),
+                      ];
+                      setFolderPath(next);
+                      // Drive navigates by folder id; Supabase by path
+                      // (the list API prefixes the path onto child ids).
+                      setSubfolder({ id: file.id, name: file.name });
+                      loadFiles(activeFolder, { id: file.id });
+                    }}
+                  >
+                    <span aria-hidden>📁 </span>
+                    {file.name}
+                  </button>
+                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
+                  <span className="text-muted-foreground">
+                    {formatDate(file.modifiedTime)}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-destructive opacity-0 group-hover:opacity-100"
+                    onClick={() => handleDelete(file)}
+                    disabled={deletingId === file.id}
+                    title="Delete folder"
+                  >
+                    {deletingId === file.id ? "…" : "Delete"}
+                  </Button>
+                </div>
+              ) : activeFolder.editable ? (
+                <div
+                  key={file.id}
+                  className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                >
+                  <Link
+                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase`}
+                    className="truncate hover:underline"
+                    title={`Open ${file.name} in editor`}
+                  >
+                    {file.name}
+                  </Link>
+                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
+                  <span className="text-muted-foreground">
+                    {formatDate(file.modifiedTime)}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-destructive opacity-0 group-hover:opacity-100"
+                    onClick={() => handleDelete(file)}
+                    disabled={deletingId === file.id}
+                    title="Delete document"
+                  >
+                    {deletingId === file.id ? "…" : "Delete"}
+                  </Button>
+                </div>
+              ) : file.isFolder ? (
+                <div
+                  key={file.id}
+                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                >
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 truncate text-left hover:underline"
+                    title={`Open folder ${file.name}`}
+                    onClick={() => {
+                      const next = [
+                        ...folderPath,
+                        ...(subfolder ? [subfolder] : []),
+                      ];
+                      setFolderPath(next);
+                      setSubfolder({ id: file.id, name: file.name });
+                      loadFiles(activeFolder, { id: file.id });
+                    }}
+                  >
+                    <span aria-hidden>📁 </span>
+                    {file.name}
+                  </button>
+                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
+                  <span className="text-muted-foreground">
+                    {formatDate(file.modifiedTime)}
+                  </span>
+                  <ThreeDotMenu
+                    onBusyChange={(busy) => setSyncing(busy ? file.id : null)}
+                    options={[
+                      {
+                        label: syncing === file.id ? "Syncing…" : "Sync to Supabase",
+                        disabled: syncing !== null,
+                        onClick: () =>
+                          handleSyncToSupabase({ folderId: file.id }),
+                      },
+                    ]}
+                  />
+                </div>
+              ) : (
+                <div
+                  key={file.id}
+                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                >
+                  <span className="truncate">{file.name}</span>
+                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
+                  <span className="text-muted-foreground">
+                    {formatDate(file.modifiedTime)}
+                  </span>
+                  <ThreeDotMenu
+                    onBusyChange={(busy) => setSyncing(busy ? file.id : null)}
+                    options={[
+                      {
+                        label: syncing === file.id ? "Syncing…" : "Sync to Supabase",
+                        disabled: syncing !== null,
+                        onClick: () =>
+                          handleSyncToSupabase({ docId: file.id }),
+                      },
+                    ]}
+                  />
+                </div>
+              ),
+            )}
+          </div>
+        </div>
+      </main>
+      <aside className="hidden w-80 shrink-0 border-l p-3 xl:block">
+        <ChatDemo />
+      </aside>
+    </div>
+  );
+}
