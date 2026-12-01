@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
  * GET    ?folderId=<bucket>  — list files in the bucket
  * POST   { folderId, name, type: "file" | "folder" } — create a blank DOCX
  *        document or a folder (empty placeholder object "name/.placeholder")
+ * POST   multipart/form-data { file, folderId?, path? } — upload an existing
+ *        .docx or .pdf file (the only accepted types)
  */
 const DEFAULT_BUCKET = "documents";
 const BLANK_DOCX_BASE64 =
@@ -13,6 +15,9 @@ const BLANK_DOCX_BASE64 =
 
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PDF_MIME = "application/pdf";
+// Only these file types may be uploaded.
+const ALLOWED_MIMES = new Set([DOCX_MIME, PDF_MIME]);
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -68,6 +73,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
+  // Multipart upload: add an existing .docx or .pdf file.
+  if (request.headers.get("content-type")?.includes("multipart/form-data")) {
+    return handleUpload(request, supabase);
+  }
+
   const body = (await request.json().catch(() => null)) as {
     folderId?: string;
     name?: string;
@@ -104,4 +114,33 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true, id: name, name }, { status: 201 });
+}
+
+async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeof createClient>>) {
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File)) {
+    return NextResponse.json({ error: "Missing file" }, { status: 400 });
+  }
+  if (!ALLOWED_MIMES.has(file.type)) {
+    return NextResponse.json(
+      { error: "Only .docx and .pdf files can be uploaded" },
+      { status: 415 },
+    );
+  }
+
+  const bucket = (form?.get("folderId") as string | null) ?? DEFAULT_BUCKET;
+  const basePath =
+    (form?.get("path") as string | null)?.replace(/^\/+|\/+$/g, "") ?? "";
+  const objectPath = `${basePath ? `${basePath}/` : ""}${file.name}`;
+
+  const { error } = await supabase.storage.from(bucket).upload(objectPath, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  if (error) {
+    const status = error.message.includes("exists") ? 409 : 500;
+    return NextResponse.json({ error: error.message }, { status });
+  }
+  return NextResponse.json({ ok: true, id: objectPath, name: file.name }, { status: 201 });
 }

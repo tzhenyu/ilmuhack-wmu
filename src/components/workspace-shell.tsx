@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChatDemo } from "@/components/chat-demo";
@@ -78,6 +78,8 @@ export function WorkspaceShell() {
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(
     // `currentSubfolder` is passed explicitly instead of read from state:
@@ -162,6 +164,29 @@ export function WorkspaceShell() {
     }
   }
 
+  async function handleUpload(files: FileList | null) {
+    if (!files?.length || uploading) return;
+    setUploading(true);
+    setError(null);
+    try {
+      for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("folderId", SUPABASE_BUCKET);
+        form.append("path", subfolder?.id ?? "");
+        const res = await fetch("/api/supabase-files", { method: "POST", body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ?? `Upload failed: ${res.status}`);
+      }
+      await loadFiles(activeFolder, subfolder);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to upload document");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
   async function handleDelete(file: DriveFile) {
     if (deletingId) return;
     setDeletingId(file.id);
@@ -228,6 +253,28 @@ export function WorkspaceShell() {
         >
           {creating === "file" ? "Creating…" : "Add New"}
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-center"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading || activeFolder.key !== "supabase"}
+          title={
+            activeFolder.key === "supabase"
+              ? "Upload a .docx or .pdf file"
+              : "Upload is only available for Supabase"
+          }
+        >
+          {uploading ? "Uploading…" : "Add Document"}
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          multiple
+          className="hidden"
+          onChange={(event) => handleUpload(event.target.files)}
+        />
         <Button
           variant="outline"
           size="sm"
