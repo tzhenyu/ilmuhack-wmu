@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
@@ -99,6 +100,20 @@ export function WorkspaceShell() {
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Drive import requires a Google-linked identity (Drive scope is granted
+  // only through Google OAuth), so detect it once on mount.
+  const [googleLinked, setGoogleLinked] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        const identities = data.user?.identities ?? [];
+        setGoogleLinked(identities.some((i) => i.provider === "google"));
+      })
+      .catch(() => setGoogleLinked(false));
+  }, []);
 
   const loadFiles = useCallback(
     // `currentSubfolder` is passed explicitly instead of read from state:
@@ -509,7 +524,12 @@ export function WorkspaceShell() {
           size="sm"
           className="w-full justify-center"
           onClick={openDriveDialog}
-          disabled={importing}
+          disabled={importing || !googleLinked}
+          title={
+            googleLinked
+              ? undefined
+              : "Sign in with Google to import from Google Drive"
+          }
         >
           {importing ? "Importing…" : "Add from Google Drive"}
         </Button>
