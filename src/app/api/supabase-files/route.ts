@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
  * GET    ?folderId=<bucket>  — list files in the bucket
  * POST   { folderId, name, type: "file" | "folder" } — create a blank DOCX
  *        document or a folder (empty placeholder object "name/.placeholder")
+ * POST   { folderId, action: "move", id, targetPath } — move an object (or a
+ *        whole folder, recursively) to targetPath ("" = bucket root)
  * POST   multipart/form-data { file, folderId?, path? } — upload an existing
  *        .docx or .pdf file (the only accepted types)
  */
@@ -83,11 +85,18 @@ export async function POST(request: Request) {
     name?: string;
     type?: "file" | "folder";
     path?: string;
+    action?: "move";
+    id?: string;
+    targetPath?: string;
   } | null;
   const bucket = body?.folderId ?? DEFAULT_BUCKET;
   const rawName = body?.name?.trim() || "Untitled";
   // Optional subfolder path inside the bucket where the item is created.
   const basePath = body?.path?.replace(/^\/+|\/+$/g, "") ?? "";
+
+  if (body?.action === "move") {
+    return handleMove(request, supabase, bucket, body);
+  }
 
   if (body?.type === "folder") {
     const objectPath = `${basePath ? `${basePath}/` : ""}${rawName}/.placeholder`;
@@ -114,6 +123,81 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true, id: name, name }, { status: 201 });
+}
+
+async function handleMove(
+  request: Request,
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  body: { id?: string; targetPath?: string },
+) {
+  const sourcePath = body.id?.replace(/^\/+|\/+$/g, "");
+  const targetPath = body.targetPath?.replace(/^\/+|\/+$/g, "") ?? "";
+  if (!sourcePath) {
+    return NextResponse.json({ error: "Missing id" }, { status: 400 });
+  }
+  const sourceName = sourcePath.split("/").pop() ?? sourcePath;
+  const target = `${targetPath ? `${targetPath}/` : ""}${sourceName}`;
+
+  if (target === sourcePath) {
+    return NextResponse.json({ error: "Already in this folder" }, { status: 400 });
+  }
+  // Moving a folder into itself would corrupt the copy loop.
+  if (targetPath.startsWith(`${sourcePath}/`)) {
+    return NextResponse.json(
+      { error: "Cannot move a folder into itself" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    await copyObject(supabase, bucket, sourcePath, target);
+    await removePath(supabase, bucket, sourcePath);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Move failed" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ ok: true, id: target, name: sourceName });
+}
+
+/** Recursively copy an object (or a folder's whole subtree) to a new path. */
+async function copyObject(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  from: string,
+  to: string,
+) {
+  const { data: entries } = await supabase.storage.from(bucket).list(from);
+  if (entries && entries.length > 0) {
+    // A folder: copy children first, then the marker.
+    for (const entry of entries) {
+      await copyObject(supabase, bucket, `${from}/${entry.name}`, `${to}/${entry.name}`);
+    }
+    return;
+  }
+
+  const { data: blob, error } = await supabase.storage.from(bucket).download(from);
+  if (error) throw new Error(error.message);
+  const { error: uploadError } = await supabase.storage.from(bucket).upload(to, blob, {
+    upsert: true,
+  });
+  if (uploadError) throw new Error(uploadError.message);
+}
+
+/** Remove an object plus anything stored inside it. */
+async function removePath(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  path: string,
+) {
+  const { data: children } = await supabase.storage.from(bucket).list(path);
+  const childPaths = (children ?? []).map((child) => `${path}/${child.name}`);
+  const targets = childPaths.length > 0 ? [...childPaths, path] : [path];
+  const { error } = await supabase.storage.from(bucket).remove(targets);
+  if (error) throw new Error(error.message);
 }
 
 async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeof createClient>>) {

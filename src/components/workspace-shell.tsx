@@ -79,6 +79,8 @@ export function WorkspaceShell() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  // Drag-and-drop move: id of the folder row currently hovered as a drop target.
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(
@@ -237,6 +239,36 @@ export function WorkspaceShell() {
     }
   }
 
+  async function handleMove(file: DriveFile, targetFolder: DriveFile | null) {
+    // targetFolder null = move to the current listing's parent/root.
+    if (activeFolder.key !== "supabase" || deletingId) return;
+    const sourcePath = file.id;
+    // Supabase child ids are path-prefixed by the list API; the destination
+    // path is the target folder's id ("" for root).
+    const targetPath = targetFolder?.id ?? "";
+    const currentPrefix = subfolder?.id ? `${subfolder.id}/` : "";
+    if ((targetPath ? `${targetPath}/` : currentPrefix) === sourcePath) return;
+    setError(null);
+    setDropTargetId(null);
+    try {
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: SUPABASE_BUCKET,
+          action: "move",
+          id: sourcePath,
+          targetPath,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Move failed: ${res.status}`);
+      await loadFiles(activeFolder, subfolder);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to move document");
+    }
+  }
+
   const visible = (files ?? []).filter((file) =>
     file.name.toLowerCase().includes(query.toLowerCase()),
   );
@@ -360,7 +392,25 @@ export function WorkspaceShell() {
               file.isFolder && activeFolder.editable ? (
                 <div
                   key={file.id}
-                  className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                  className={`group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50 ${
+                    dropTargetId === file.id ? "bg-primary/10 ring-1 ring-inset ring-primary/40" : ""
+                  }`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    setDropTargetId(file.id);
+                  }}
+                  onDragLeave={(event) => {
+                    if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                    setDropTargetId((current) => (current === file.id ? null : current));
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const draggedId = event.dataTransfer.getData("text/plain");
+                    setDropTargetId(null);
+                    const dragged = (files ?? []).find((f) => f.id === draggedId);
+                    if (dragged && dragged.id !== file.id) handleMove(dragged, file);
+                  }}
                 >
                   <button
                     type="button"
@@ -400,6 +450,11 @@ export function WorkspaceShell() {
                 <div
                   key={file.id}
                   className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", file.id);
+                  }}
                 >
                   <Link
                     href={`/editor/${encodeURIComponent(file.id)}?source=supabase`}
