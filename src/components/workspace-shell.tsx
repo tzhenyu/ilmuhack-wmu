@@ -441,24 +441,37 @@ export function WorkspaceShell() {
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-48 shrink-0 flex-col gap-1 border-r p-2">
-        <Button
-          variant="default"
-          size="sm"
-          className="w-full justify-center"
-          onClick={() => handleCreate("file")}
-          disabled={creating !== null}
-        >
-          {creating === "file" ? "Creating…" : "Add New"}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full justify-center"
-          onClick={openTemplateDialog}
-          disabled={creatingFromTemplate}
-        >
-          ⭐ New from Template
-        </Button>
+        <div className="flex gap-1">
+          <Button
+            variant="default"
+            size="sm"
+            className="flex-1 justify-center"
+            onClick={() => handleCreate("file")}
+            disabled={creating !== null}
+          >
+            {creating === "file" ? "Creating…" : "Add New"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 justify-center"
+            onClick={() => handleCreate("folder")}
+            disabled={creating !== null}
+          >
+            {creating === "folder" ? "Creating…" : "Add Folder"}
+          </Button>
+        </div>
+        {activeFolder.key === "supabase" && subfolder && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full justify-center"
+            onClick={openTemplateDialog}
+            disabled={creatingFromTemplate}
+          >
+            ⭐ New from Template
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -471,7 +484,7 @@ export function WorkspaceShell() {
               : "Upload is only available for Supabase"
           }
         >
-          {uploading ? "Uploading…" : "Add Document"}
+          {uploading ? "Uploading…" : "Upload Document"}
         </Button>
         <input
           ref={fileInputRef}
@@ -481,25 +494,18 @@ export function WorkspaceShell() {
           className="hidden"
           onChange={(event) => handleUpload(event.target.files)}
         />
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full justify-center"
-          onClick={handleExtractProfile}
-          disabled={extracting || activeFolder.key !== "supabase"}
-          title="Extract company profile facts (sections 1-4) from this folder's files"
-        >
-          {extracting ? "Extracting…" : "Extract Profile"}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full justify-center"
-          onClick={() => handleCreate("folder")}
-          disabled={creating !== null}
-        >
-          {creating === "folder" ? "Creating…" : "Add Folder"}
-        </Button>
+        {activeFolder.key === "supabase" && subfolder && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full justify-center"
+            onClick={handleExtractProfile}
+            disabled={extracting}
+            title="Extract company profile facts (sections 1-4) from this folder's files"
+          >
+            {extracting ? "Extracting…" : "Extract Profile"}
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
