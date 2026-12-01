@@ -13,6 +13,11 @@ export async function extractAndStore(
   objectPath: string,
   file: File,
 ): Promise<ExtractResult> {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) {
+    return { ok: false, error: "Not signed in" };
+  }
+  const uid = data.user.id;
   const buffer = Buffer.from(await file.arrayBuffer());
   console.log(
     `[extract] ${bucket}/${objectPath} (${file.type}, ${buffer.length} bytes) — extracting…`,
@@ -37,7 +42,7 @@ export async function extractAndStore(
     );
     // The file itself is already stored — record the failure so the UI can
     // show it and extraction can be retried later.
-    await upsertContent(supabase, bucket, objectPath, "", "failed");
+    await upsertContent(supabase, uid, bucket, objectPath, "", "failed");
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Text extraction failed",
@@ -46,6 +51,7 @@ export async function extractAndStore(
 
   const { error } = await upsertContent(
     supabase,
+    uid,
     bucket,
     objectPath,
     content,
@@ -63,18 +69,22 @@ export async function extractAndStore(
 
 async function upsertContent(
   supabase: Awaited<ReturnType<typeof createClient>>,
+  uid: string,
   bucket: string,
   objectPath: string,
   content: string,
   status: "ready" | "failed",
 ) {
-  // First path segment is the company folder (null for bucket-root files).
-  const slashIndex = objectPath.indexOf("/");
-  const company = slashIndex > 0 ? objectPath.slice(0, slashIndex) : null;
+  // First path segment after the user folder is the company folder (null for
+  // user-folder-root files). Object paths are prefixed `${uid}/…`.
+  const withoutUser = objectPath.replace(new RegExp(`^${uid}/`), "");
+  const slashIndex = withoutUser.indexOf("/");
+  const company = slashIndex > 0 ? withoutUser.slice(0, slashIndex) : null;
   return supabase.from("doc_contents").upsert(
     {
       bucket,
-      path: objectPath,
+      path: withoutUser,
+      user_id: uid,
       company,
       content,
       status,

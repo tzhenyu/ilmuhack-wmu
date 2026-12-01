@@ -6,21 +6,36 @@ const DOCX_MIME =
 
 type Params = { params: Promise<{ docId: string }> };
 
+/**
+ * Resolve the object path for the signed-in user: strip any uid prefix the
+ * client echoed back, then force the user's own folder prefix on. This is
+ * what enforces per-user isolation on top of the storage.objects RLS
+ * policies ((storage.foldername(name))[1] = auth.uid()).
+ */
+async function resolveUserPath(supabase: Awaited<ReturnType<typeof createClient>>, raw: string) {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return null;
+  const uid = data.user.id;
+  const path = raw
+    .replace(/^\/+|\/+$/g, "")
+    .replace(new RegExp(`^${uid}/`), "");
+  return { uid, path: `${uid}/${path}` };
+}
+
 /** GET: stream the stored DOCX bytes so SuperDoc can open it. */
 export async function GET(request: Request, { params }: Params) {
   const { docId } = await params;
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) {
+  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
   const bucket = new URL(request.url).searchParams.get("bucket") ?? "documents";
-  const path = decodeURIComponent(docId);
 
   const { data: blob, error } = await supabase.storage
     .from(bucket)
-    .download(path);
+    .download(resolved.path);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 404 });
   }
@@ -28,7 +43,9 @@ export async function GET(request: Request, { params }: Params) {
   return new NextResponse(blob, {
     headers: {
       "Content-Type": DOCX_MIME,
-      "X-Doc-Name": encodeURIComponent(path.replace(/\.docx$/i, "")),
+      "X-Doc-Name": encodeURIComponent(
+        resolved.path.replace(new RegExp(`^${resolved.uid}/`), "").replace(/\.docx$/i, ""),
+      ),
     },
   });
 }
@@ -37,18 +54,17 @@ export async function GET(request: Request, { params }: Params) {
 export async function PUT(request: Request, { params }: Params) {
   const { docId } = await params;
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) {
+  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
   const bucket = new URL(request.url).searchParams.get("bucket") ?? "documents";
-  const path = decodeURIComponent(docId);
   const body = await request.arrayBuffer();
 
   const { error } = await supabase.storage
     .from(bucket)
-    .update(path, body, { contentType: DOCX_MIME });
+    .update(resolved.path, body, { contentType: DOCX_MIME });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -61,17 +77,19 @@ export async function PUT(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   const { docId } = await params;
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) {
+  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
   const searchParams = new URL(request.url).searchParams;
   const bucket = searchParams.get("bucket") ?? "documents";
-  // Paths with slashes (e.g. subfolder files, "name/.placeholder" folder
-  // markers) don't survive URL path encoding in Next.js dynamic segments,
-  // so a `path` query param takes precedence when given.
-  const path = searchParams.get("path") ?? decodeURIComponent(docId);
+  // The client may send the path via `?path=` (slashes don't survive Next.js
+  // dynamic segments) or via the docId segment — resolveUserPath handles both
+  // by re-prefixing the user's folder. The user folder itself is listed
+  // directly below, so per-user RLS is enforced regardless of input form.
+  const path = resolved.path;
+  const { uid } = resolved;
 
   // For folders, also remove anything stored inside (recursive delete).
   const { data: children } = await supabase.storage.from(bucket).list(path);
@@ -89,9 +107,10 @@ export async function DELETE(request: Request, { params }: Params) {
     .from("doc_contents")
     .delete()
     .eq("bucket", bucket)
+    .eq("user_id", uid)
     .in(
       "path",
-      targets.map((t) => t.replace(/\/\.placeholder$/, "")),
+      targets.map((t) => t.replace(new RegExp(`^${uid}/`), "").replace(/\/\.placeholder$/, "")),
     );
 
   return NextResponse.json({ ok: true });

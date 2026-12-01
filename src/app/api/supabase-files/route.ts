@@ -26,12 +26,25 @@ const PDF_MIME = "application/pdf";
 // Only these file types may be uploaded.
 const ALLOWED_MIMES = new Set([DOCX_MIME, PDF_MIME]);
 
+// Clients may pass ids/paths echoed back from GET (which include the uid
+// prefix) or bare relative paths — strip the prefix, then always re-apply
+// it so every storage operation lands inside the user's own folder.
+function makeScope(uid: string) {
+  return {
+    rel: (p?: string | null) =>
+      (p ?? "").replace(/^\/+|\/+$/g, "").replace(new RegExp(`^${uid}/`), ""),
+    inUser: (p: string) => `${uid}/${p}`,
+  };
+}
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
+  const uid = data.user.id;
+  const { rel } = makeScope(uid);
 
   const { searchParams } = new URL(request.url);
   const bucket = searchParams.get("folderId") ?? DEFAULT_BUCKET;
@@ -41,14 +54,16 @@ export async function GET(request: Request) {
       { status: 400 },
     );
   }
-  // Optional subfolder path inside the bucket, e.g. "Reports/2026".
-  const path = searchParams.get("path")?.replace(/^\/+|\/+$/g, "") ?? "";
-  const prefix = path ? `${path}/` : "";
+  // Optional subfolder path inside the user's own folder, e.g. "Reports/2026".
+  const path = rel(searchParams.get("path"));
+  const prefix = `${uid}/${path ? `${path}/` : ""}`;
 
-  const { data: files, error } = await supabase.storage.from(bucket).list(path, {
-    limit: 100,
-    sortBy: { column: "updated_at", order: "desc" },
-  });
+  const { data: files, error } = await supabase.storage
+    .from(bucket)
+    .list(`${uid}/${path}`, {
+      limit: 100,
+      sortBy: { column: "updated_at", order: "desc" },
+    });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -90,10 +105,13 @@ export async function POST(request: Request) {
   if (!data.user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
+  const uid = data.user.id;
+  const { rel, inUser } = makeScope(uid);
+  const prefix = `${uid}/`;
 
   // Multipart upload: add an existing .docx or .pdf file.
   if (request.headers.get("content-type")?.includes("multipart/form-data")) {
-    return handleUpload(request, supabase);
+    return handleUpload(request, supabase, uid);
   }
 
   const body = (await request.json().catch(() => null)) as {
@@ -107,23 +125,23 @@ export async function POST(request: Request) {
   } | null;
   const bucket = body?.folderId ?? DEFAULT_BUCKET;
   const rawName = body?.name?.trim() || "Untitled";
-  // Optional subfolder path inside the bucket where the item is created.
-  const basePath = body?.path?.replace(/^\/+|\/+$/g, "") ?? "";
+  // Optional subfolder path inside the user's own folder where the item is created.
+  const basePath = rel(body?.path);
 
   if (body?.action === "move") {
-    return handleMove(request, supabase, bucket, body);
+    return handleMove(supabase, bucket, uid, rel, inUser, body);
   }
 
   if (body?.action === "makeTemplate") {
-    return handleMakeTemplate(supabase, bucket, body);
+    return handleMakeTemplate(supabase, bucket, uid, rel, inUser, body);
   }
 
   if (body?.action === "createFromTemplate") {
-    return handleCreateFromTemplate(supabase, bucket, body);
+    return handleCreateFromTemplate(supabase, bucket, uid, rel, inUser, body);
   }
 
   if (body?.type === "folder") {
-    const objectPath = `${basePath ? `${basePath}/` : ""}${rawName}/.placeholder`;
+    const objectPath = `${prefix}${basePath ? `${basePath}/` : ""}${rawName}/.placeholder`;
     const { error } = await supabase.storage
       .from(bucket)
       .upload(objectPath, new Blob([]), { upsert: false });
@@ -134,7 +152,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, id: rawName, name: rawName }, { status: 201 });
   }
 
-  const name = `${basePath ? `${basePath}/` : ""}${rawName.replace(/\.docx$/i, "")}.docx`;
+  const name = `${prefix}${basePath ? `${basePath}/` : ""}${rawName.replace(/\.docx$/i, "")}.docx`;
 
   const bytes = Buffer.from(BLANK_DOCX_BASE64, "base64");
   const { error } = await supabase.storage
@@ -150,24 +168,26 @@ export async function POST(request: Request) {
 }
 
 async function handleMove(
-  request: Request,
   supabase: Awaited<ReturnType<typeof createClient>>,
   bucket: string,
+  uid: string,
+  rel: (p?: string | null) => string,
+  inUser: (p: string) => string,
   body: { id?: string; targetPath?: string },
 ) {
-  const sourcePath = body.id?.replace(/^\/+|\/+$/g, "");
-  const targetPath = body.targetPath?.replace(/^\/+|\/+$/g, "") ?? "";
-  if (!sourcePath) {
+  const sourcePath = inUser(rel(body.id));
+  const targetPath = rel(body.targetPath);
+  if (!body.id?.trim()) {
     return NextResponse.json({ error: "Missing id" }, { status: 400 });
   }
   const sourceName = sourcePath.split("/").pop() ?? sourcePath;
-  const target = `${targetPath ? `${targetPath}/` : ""}${sourceName}`;
+  const target = inUser(`${targetPath ? `${targetPath}/` : ""}${sourceName}`);
 
   if (target === sourcePath) {
     return NextResponse.json({ error: "Already in this folder" }, { status: 400 });
   }
   // Moving a folder into itself would corrupt the copy loop.
-  if (targetPath.startsWith(`${sourcePath}/`)) {
+  if (target.startsWith(`${sourcePath}/`)) {
     return NextResponse.json(
       { error: "Cannot move a folder into itself" },
       { status: 400 },
@@ -188,27 +208,30 @@ async function handleMove(
 }
 
 /**
- * Copy a document into the "template" folder of the bucket. The folder is
- * created (via its .placeholder marker) on first use; an existing file of the
- * same name there is overwritten with the latest content.
+ * Copy a document into the "template" folder of the user's own folder. The
+ * folder is created (via its .placeholder marker) on first use; an existing
+ * file of the same name there is overwritten with the latest content.
  */
 async function handleMakeTemplate(
   supabase: Awaited<ReturnType<typeof createClient>>,
   bucket: string,
+  uid: string,
+  rel: (p?: string | null) => string,
+  inUser: (p: string) => string,
   body: { id?: string },
 ) {
-  const sourcePath = body.id?.replace(/^\/+|\/+$/g, "");
-  if (!sourcePath) {
+  const sourcePath = inUser(rel(body.id));
+  if (!body.id?.trim()) {
     return NextResponse.json({ error: "Missing id" }, { status: 400 });
   }
   const sourceName = sourcePath.split("/").pop() ?? sourcePath;
-  const targetPath = `${TEMPLATE_FOLDER}/${sourceName}`;
+  const targetPath = `${uid}/${TEMPLATE_FOLDER}/${sourceName}`;
 
   try {
     // Ensure the template folder exists (idempotent: upsert the marker).
     await supabase.storage
       .from(bucket)
-      .upload(`${TEMPLATE_FOLDER}/.placeholder`, new Blob([]), { upsert: true });
+      .upload(`${uid}/${TEMPLATE_FOLDER}/.placeholder`, new Blob([]), { upsert: true });
     await copyObject(supabase, bucket, sourcePath, targetPath);
   } catch (err) {
     return NextResponse.json(
@@ -221,28 +244,30 @@ async function handleMakeTemplate(
 }
 
 /**
- * Copy a template file from the "template" folder into a new document. The
- * copy is placed at the requested path ("" = bucket root) under the given
- * name, with ".docx" appended if the template name implied it.
+ * Copy a template file from the user's "template" folder into a new document
+ * under the same user folder, with ".docx" appended if the name implied it.
  */
 async function handleCreateFromTemplate(
   supabase: Awaited<ReturnType<typeof createClient>>,
   bucket: string,
+  uid: string,
+  rel: (p?: string | null) => string,
+  inUser: (p: string) => string,
   body: { id?: string; name?: string; path?: string },
 ) {
-  const templatePath = body.id?.replace(/^\/+|\/+$/g, "");
-  if (!templatePath || !templatePath.startsWith(`${TEMPLATE_FOLDER}/`)) {
+  const templatePath = inUser(rel(body.id));
+  if (!body.id?.trim() || !templatePath.startsWith(`${uid}/${TEMPLATE_FOLDER}/`)) {
     return NextResponse.json(
       { error: "id must be a template object path" },
       { status: 400 },
     );
   }
   const templateName = templatePath.split("/").pop() ?? templatePath;
-  const basePath = body.path?.replace(/^\/+|\/+$/g, "") ?? "";
+  const basePath = rel(body.path);
   const rawName = body.name?.trim() || `From ${templateName}`;
-  const target = `${basePath ? `${basePath}/` : ""}${
+  const target = inUser(`${basePath ? `${basePath}/` : ""}${
     rawName.replace(/\.docx$/i, "")
-  }.docx`;
+  }.docx`);
 
   try {
     await copyObject(supabase, bucket, templatePath, target);
@@ -293,7 +318,11 @@ async function removePath(
   if (error) throw new Error(error.message);
 }
 
-async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeof createClient>>) {
+async function handleUpload(
+  request: Request,
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  uid: string,
+) {
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) {
@@ -307,9 +336,10 @@ async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeo
   }
 
   const bucket = (form?.get("folderId") as string | null) ?? DEFAULT_BUCKET;
-  const basePath =
-    (form?.get("path") as string | null)?.replace(/^\/+|\/+$/g, "") ?? "";
-  const objectPath = `${basePath ? `${basePath}/` : ""}${file.name}`;
+  const basePath = (form?.get("path") as string | null)
+    ?.replace(/^\/+|\/+$/g, "")
+    .replace(new RegExp(`^${uid}/`), "") ?? "";
+  const objectPath = `${uid}/${basePath ? `${basePath}/` : ""}${file.name}`;
   console.log(`[upload] ${file.name} → ${bucket}/${objectPath} (${file.type}, ${file.size} bytes)`);
 
   const { error } = await supabase.storage.from(bucket).upload(objectPath, file, {
