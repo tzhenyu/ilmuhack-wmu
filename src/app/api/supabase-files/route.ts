@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { extractAndStore } from "@/lib/extract";
 
 /**
  * CRUD for documents stored in Supabase Storage.
@@ -309,6 +310,7 @@ async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeo
   const basePath =
     (form?.get("path") as string | null)?.replace(/^\/+|\/+$/g, "") ?? "";
   const objectPath = `${basePath ? `${basePath}/` : ""}${file.name}`;
+  console.log(`[upload] ${file.name} → ${bucket}/${objectPath} (${file.type}, ${file.size} bytes)`);
 
   const { error } = await supabase.storage.from(bucket).upload(objectPath, file, {
     contentType: file.type,
@@ -316,7 +318,24 @@ async function handleUpload(request: Request, supabase: Awaited<ReturnType<typeo
   });
   if (error) {
     const status = error.message.includes("exists") ? 409 : 500;
+    console.error(`[upload] FAILED: ${error.message}`);
     return NextResponse.json({ error: error.message }, { status });
   }
-  return NextResponse.json({ ok: true, id: objectPath, name: file.name }, { status: 201 });
+  console.log(`[upload] ✓ stored ${bucket}/${objectPath}`);
+
+  // Extract text into public.doc_contents (same request, server-side). The
+  // file is already stored, so an extraction failure only degrades the
+  // response — it doesn't lose the upload.
+  const extract = await extractAndStore(supabase, bucket, objectPath, file);
+
+  return NextResponse.json(
+    {
+      ok: true,
+      id: objectPath,
+      name: file.name,
+      extraction: extract.ok ? "ready" : "failed",
+      extractionError: extract.ok ? undefined : extract.error,
+    },
+    { status: 201 },
+  );
 }

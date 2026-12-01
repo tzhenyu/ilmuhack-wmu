@@ -83,5 +83,16 @@ export async function DELETE(request: Request, { params }: Params) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  // Also remove the extracted-text rows (public.doc_contents) for everything
+  // that was deleted, so no orphaned content is left behind.
+  await supabase
+    .from("doc_contents")
+    .delete()
+    .eq("bucket", bucket)
+    .in(
+      "path",
+      targets.map((t) => t.replace(/\/\.placeholder$/, "")),
+    );
+
   return NextResponse.json({ ok: true });
 }
