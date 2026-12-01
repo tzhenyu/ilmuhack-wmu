@@ -19,11 +19,6 @@ async function AuthenticatedHome() {
         <span className="text-sm font-semibold">ILMU Files</span>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">{data.user.email}</span>
-          <Link href="/editor">
-            <Button variant="outline" size="sm">
-              Editor
-            </Button>
-          </Link>
           <form action="/auth/signout" method="post">
             <Button type="submit" variant="outline" size="sm">
               Sign out
