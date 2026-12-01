@@ -78,7 +78,11 @@ async function DocumentList() {
         {files.map((file) => (
           <li key={`${file.source}-${file.id}`}>
             <Link
-              href={`/editor/${encodeURIComponent(file.id)}?source=${file.source}`}
+              href={
+                file.source === "supabase"
+                  ? `/editor/x?source=supabase&path=${encodeURIComponent(file.id)}`
+                  : `/editor/${encodeURIComponent(file.id)}?source=${file.source}`
+              }
               className="flex items-center justify-between rounded-lg border px-4 py-3 text-sm hover:bg-accent"
             >
               <span className="flex min-w-0 items-center gap-2">

@@ -156,9 +156,7 @@ export function WorkspaceShell() {
       if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
       await loadFiles(activeFolder, subfolder);
       if (type === "file") {
-        router.push(
-          `/editor/${encodeURIComponent(data.id)}?source=supabase`,
-        );
+        router.push(`/editor/x?source=supabase&path=${encodeURIComponent(data.id)}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create document");
@@ -268,7 +266,7 @@ export function WorkspaceShell() {
       if (activeFolder.key === "supabase") {
         await loadFiles(activeFolder, subfolder);
       }
-      router.push(`/editor/${encodeURIComponent(data.id)}?source=supabase`);
+      router.push(`/editor/x?source=supabase&path=${encodeURIComponent(data.id)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create from template");
     } finally {
@@ -838,7 +836,7 @@ export function WorkspaceShell() {
                   }}
                 >
                   <Link
-                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase`}
+                    href={`/editor/x?source=supabase&path=${encodeURIComponent(file.id)}`}
                     className="truncate hover:underline"
                     title={`Open ${file.name} in editor`}
                   >
@@ -870,7 +868,7 @@ export function WorkspaceShell() {
                   className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
                 >
                   <Link
-                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase&template=1`}
+                    href={`/editor/x?source=supabase&template=1&path=${encodeURIComponent(file.id)}`}
                     className="truncate hover:underline"
                     title={`Open ${file.name} in editor`}
                   >

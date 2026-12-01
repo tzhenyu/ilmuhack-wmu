@@ -24,14 +24,17 @@ async function resolveUserPath(supabase: Awaited<ReturnType<typeof createClient>
 
 /** GET: stream the stored DOCX bytes so SuperDoc can open it. */
 export async function GET(request: Request, { params }: Params) {
-  const { docId } = await params;
   const supabase = await createClient();
-  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  const searchParams = new URL(request.url).searchParams;
+  // Object paths contain slashes; Next.js mangles %2F in dynamic segments,
+  // so a `path` query param takes precedence over the docId segment.
+  const raw = searchParams.get("path") ?? decodeURIComponent((await params).docId);
+  const resolved = await resolveUserPath(supabase, raw);
   if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
-  const bucket = new URL(request.url).searchParams.get("bucket") ?? "documents";
+  const bucket = searchParams.get("bucket") ?? "documents";
 
   const { data: blob, error } = await supabase.storage
     .from(bucket)
@@ -52,14 +55,16 @@ export async function GET(request: Request, { params }: Params) {
 
 /** PUT: replace the stored document with the uploaded DOCX bytes. */
 export async function PUT(request: Request, { params }: Params) {
-  const { docId } = await params;
   const supabase = await createClient();
-  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  const searchParams = new URL(request.url).searchParams;
+  // Same as GET: `path` query param beats the dynamic segment (%2F mangling).
+  const raw = searchParams.get("path") ?? decodeURIComponent((await params).docId);
+  const resolved = await resolveUserPath(supabase, raw);
   if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
-  const bucket = new URL(request.url).searchParams.get("bucket") ?? "documents";
+  const bucket = searchParams.get("bucket") ?? "documents";
   const body = await request.arrayBuffer();
 
   const { error } = await supabase.storage

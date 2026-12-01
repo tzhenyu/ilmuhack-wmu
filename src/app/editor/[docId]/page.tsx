@@ -10,16 +10,19 @@ async function EditorWithAuth({
   searchParams,
 }: {
   params: Promise<{ docId: string }>;
-  searchParams: Promise<{ source?: string; template?: string }>;
+  searchParams: Promise<{ source?: string; template?: string; path?: string }>;
 }) {
+  // Object paths contain slashes; Next.js mangles %2F in dynamic segments,
+  // so the listing links pass the path via the `path` query param instead.
   const { docId } = await params;
-  const { source, template } = await searchParams;
+  const { source, template, path } = await searchParams;
+  const resolvedDocId = path ?? docId;
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
   return (
     <DriveEditorLoader
-      docId={docId}
+      docId={resolvedDocId}
       source={source === "supabase" ? "supabase" : "drive"}
       isTemplate={template === "1" || undefined}
     />

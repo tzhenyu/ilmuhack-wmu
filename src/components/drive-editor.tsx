@@ -223,7 +223,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       setProfile(null);
       return;
     }
-    const first = decodeURIComponent(docId).split("/")[0];
+    // docId may be the user-folder-prefixed object path ("{uid}/Co/file.docx")
+    // or a bare company path ("Co/file.docx"); the company folder is the
+    // first segment that isn't a Supabase user-id (UUID shape).
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const segments = decodeURIComponent(docId).split("/").filter(Boolean);
+    const first = segments.find((s) => !UUID_RE.test(s)) ?? null;
     if (!first) {
       setCompany(null);
       setProfile(null);
@@ -271,7 +276,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         }
 
         const docApi = source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
-        const res = await fetch(`${docApi}/${encodeURIComponent(docId)}`);
+        // Object paths contain slashes; Next.js mangles %2F in dynamic
+        // segments, so pass the path as a query param for Supabase docs.
+        const docUrl =
+          source === "supabase"
+            ? `${docApi}/x?path=${encodeURIComponent(docId)}`
+            : `${docApi}/${encodeURIComponent(docId)}`;
+        const res = await fetch(docUrl);
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as { error?: string } | null;
           throw new Error(body?.error ?? `Failed to fetch document (${res.status})`);
@@ -365,14 +376,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         triggerDownload: false,
       });
       const docApi = source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
-      const upload = await fetch(`${docApi}/${encodeURIComponent(docId)}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type":
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      const upload = await fetch(
+        source === "supabase"
+          ? `${docApi}/x?path=${encodeURIComponent(docId)}`
+          : `${docApi}/${encodeURIComponent(docId)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type":
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          },
+          body: blob,
         },
-        body: blob,
-      });
+      );
       if (!upload.ok) {
         const body = (await upload.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? `Upload failed (${upload.status})`);
