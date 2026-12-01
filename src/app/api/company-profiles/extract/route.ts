@@ -135,13 +135,30 @@ async function extractForCompany(
 
   if (regNo) profile.registration_no = regNo;
 
-  // Upsert by registration_no when known, else by company name (matches the
-  // partial unique indexes in the migration).
-  const { error: upsertError } = await supabase
-    .from("company_profiles")
-    .upsert(profile, {
-      onConflict: regNo ? "registration_no" : "company_name",
-    });
+  // ON CONFLICT can't use the partial unique indexes in the migration, so
+  // find the existing row explicitly (by reg. no. when known, else by name)
+  // and update it, or insert a new one.
+  let existing: { id: string } | null = null;
+  if (regNo) {
+    const { data } = await supabase
+      .from("company_profiles")
+      .select("id")
+      .eq("registration_no", regNo)
+      .limit(1);
+    existing = data?.[0] ?? null;
+  }
+  if (!existing) {
+    const { data } = await supabase
+      .from("company_profiles")
+      .select("id")
+      .ilike("company_name", company)
+      .limit(1);
+    existing = data?.[0] ?? null;
+  }
+
+  const { error: upsertError } = existing
+    ? await supabase.from("company_profiles").update(profile).eq("id", existing.id)
+    : await supabase.from("company_profiles").insert(profile);
   if (upsertError) throw new Error(upsertError.message);
 
   return { company, processed: processed.length };
