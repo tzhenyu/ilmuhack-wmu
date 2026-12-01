@@ -345,7 +345,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           ref={toolbarRef}
           className="superdoc-toolbar min-w-0 flex-1"
         />
-        <div className="flex shrink-0 items-center gap-2 border-l pl-3">
+          <div className="flex items-center gap-2 border-l pl-3">
           {isTemplate && (
             <Button
               size="sm"
@@ -368,78 +368,99 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         </div>
       </div>
 
-      {/* Template field tools drop down from the toolbar row */}
-      {showFields && (
-        <div className="border-b bg-muted/30 px-4 py-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              value={fieldName}
-              onChange={(event) => setFieldName(event.target.value)}
-              placeholder="Field name (e.g. client_name)"
-              className="h-8 w-56 rounded-full"
+      {/* Document canvas with an optional template-fields sidebar on the right */}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas">
+          <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col px-4 py-6">
+            <div
+              ref={containerRef}
+              className="superdoc-container min-h-0 flex-1 [&_.superdoc-document]:!bg-transparent"
             />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleMakeField}
-              disabled={status !== "ready" || fieldBusy}
-              className="rounded-full"
-              title="Select text in the document, then click to make it a template field"
-            >
-              {fieldBusy ? "Working…" : "Make field from selection"}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void refreshFields()}
-              disabled={status !== "ready"}
-              className="rounded-full"
-            >
-              Refresh fields
-            </Button>
-            {fieldNotice && (
-              <span className="text-xs text-destructive">{fieldNotice}</span>
-            )}
           </div>
-          {fields.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {fields.map((field, index) => (
-                <div
-                  key={`${field.tag}-${index}`}
-                  className="flex items-center gap-1.5 rounded-full border bg-background py-1 pl-3 pr-1"
-                >
-                  <span className="text-xs font-medium" title={field.alias}>
-                    {field.tag}
-                  </span>
-                  <Input
-                    defaultValue={field.text}
-                    placeholder="value"
-                    className="h-6 w-36 rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
-                    onBlur={(event) =>
-                      void handleFillField(field.tag, event.target.value)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void handleFillField(field.tag, event.currentTarget.value);
-                      }
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
         </div>
-      )}
 
-      {/* Gray canvas with the document page centered, like Docs */}
-      <div className="relative min-h-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas">
-        <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col px-4 py-6">
-          <div
-            ref={containerRef}
-            className="superdoc-container min-h-0 flex-1 [&_.superdoc-document]:!bg-transparent"
-          />
-        </div>
+        {isTemplate && showFields && (
+          <aside className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                <Sparkles className="size-4" />
+                Template fields
+                {fields.length > 0 && (
+                  <Badge variant="secondary" className="px-1.5">
+                    {fields.length}
+                  </Badge>
+                )}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void refreshFields()}
+                disabled={status !== "ready"}
+                className="h-7 rounded-full px-2 text-xs"
+              >
+                Refresh
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Input
+                value={fieldName}
+                onChange={(event) => setFieldName(event.target.value)}
+                placeholder="Field name (e.g. client_name)"
+                className="h-8 rounded-full"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleMakeField}
+                disabled={status !== "ready" || fieldBusy}
+                className="rounded-full"
+                title="Select text in the document, then click to make it a template field"
+              >
+                {fieldBusy ? "Working…" : "Make field from selection"}
+              </Button>
+              {fieldNotice && (
+                <span className="text-xs text-destructive">{fieldNotice}</span>
+              )}
+            </div>
+
+            {fields.length > 0 ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                {fields.map((field, index) => (
+                  <div
+                    key={`${field.tag}-${index}`}
+                    className="rounded-full border bg-background py-1 pl-3 pr-1"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-medium" title={field.alias}>
+                        {field.tag}
+                      </span>
+                    </div>
+                    <Input
+                      defaultValue={field.text}
+                      placeholder="value"
+                      className="h-6 w-full rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
+                      onBlur={(event) =>
+                        void handleFillField(field.tag, event.target.value)
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void handleFillField(field.tag, event.currentTarget.value);
+                        }
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Select text in the document, name the field, and click “Make field
+                from selection”.
+              </p>
+            )}
+          </aside>
+        )}
       </div>
     </div>
   );
