@@ -161,6 +161,7 @@ async function extractForCompany(
   // company_name starts null so the extracted name (from the file) wins;
   // the folder name is only a fallback if no document states it.
   const profile: Record<string, unknown> = {
+    folder_name: company,
     company_name: null,
     officers: [],
     shareholders: [],
@@ -232,7 +233,7 @@ async function extractForCompany(
     const { data } = await supabase
       .from("company_profiles")
       .select("id")
-      .ilike("company_name", company)
+      .eq("folder_name", company)
       .limit(1);
     existing = data?.[0] ?? null;
   }

@@ -6,6 +6,10 @@
 
 create table if not exists public.company_profiles (
   id uuid primary key default gen_random_uuid(),
+  -- The file-explorer folder this profile was built from (first path
+  -- segment of the source files). Kept separate from company_name, which
+  -- comes from the documents themselves and may differ from the folder.
+  folder_name text not null,
   company_name text not null,
   registration_no text,
 

@@ -17,12 +17,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "company is required" }, { status: 400 });
   }
 
-  // Match either the name key or the registration_no key (the row may have
-  // been created under either before the reg. no. was learned).
+  // Match the explorer folder this profile was built from (or the company
+  // name / registration no. for direct lookups).
   const { data, error } = await supabase
     .from("company_profiles")
     .select("*")
-    .or(`company_name.eq.${company},registration_no.eq.${company}`)
+    .or(
+      [
+        `folder_name.eq.${company}`,
+        `company_name.eq.${company}`,
+        `registration_no.eq.${company}`,
+      ].join(","),
+    )
     .limit(1);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
