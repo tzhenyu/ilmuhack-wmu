@@ -18,6 +18,10 @@ const fact = <T extends z.ZodTypeAny>(schema: T) =>
   z.object({ value: schema.nullable(), source: z.string().nullable() });
 
 const extractionSchema = z.object({
+  // Relevance gate: true only when the document actually states company
+  // profile facts (e.g. an SSM company profile, annual return, profile sheet).
+  // Everything else (contracts, letters, receipts…) is noise — skip it.
+  is_profile_document: z.boolean(),
   company_name: fact(z.string()),
   former_name: fact(z.string()),
   name_change_date: fact(z.string()),
@@ -54,10 +58,62 @@ const extractionSchema = z.object({
 type Extraction = z.infer<typeof extractionSchema>;
 
 const SYSTEM = `You extract company profile facts from a single document's text.
-Return each top-level field as {value, source} where source is the file name/path
-given in the input header (copy it verbatim) and value is null when the document
-does not state that fact. Dates: keep the format used in the document. Only report
-what the document itself says — never infer or guess.`;
+First set is_profile_document: true ONLY if the document actually states company
+profile facts (company registry extract, profile sheet, annual return) — contracts,
+letters, invoices and other unrelated documents are noise, set it to false and leave
+everything else null/empty.
+Otherwise return each top-level field as {value, source} where source is the file
+name/path given in the input header (copy it verbatim) and value is null when the
+document does not state that fact.
+Types: *_date fields must be a real calendar date formatted YYYY-MM-DD (convert
+DD-MM-YYYY); issued_capital_* must be a plain number (no currency symbols or text);
+business_activities is the list of stated business activities.
+Only report what the document itself says — never infer or guess.`;
+
+const DATE_KEYS = new Set(["name_change_date", "incorporation_date"]);
+const NUMBER_KEYS = new Set(["issued_capital_cash", "issued_capital_non_cash"]);
+
+function parseDate(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const s = value.trim();
+  // Accept ISO or DD-MM-YYYY / DD/MM-YYYY; reject anything else
+  // (e.g. "to be changed") rather than letting the DB reject the row.
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const dmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  const parts = iso ?? dmy;
+  const [d1, d2, d3] = parts ? [parts[1], parts[2], parts[3]] : [null, null, null];
+  // ISO order is Y-M-D; DMY order is D-M-Y.
+  const y = iso ? d1 : d3;
+  const mo = d2;
+  const d = iso ? d3 : d1;
+  if (!y || !mo || !d) return null;
+  const mm = mo.padStart(2, "0");
+  const dd = d.padStart(2, "0");
+  const date = new Date(`${y}-${mm}-${dd}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${y}-${mm}-${dd}`;
+}
+
+function parseNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const n = Number(value.replace(/[^0-9.\-]/g, ""));
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+// Coerce each fact to the column type; nulls out anything that doesn't parse
+// (the DB would reject e.g. date columns getting "to be changed").
+function sanitizeFact(
+  key: string,
+  f: { value: unknown; source: string | null },
+): { value: unknown; source: string | null } {
+  if (f.value == null) return { value: null, source: null };
+  if (DATE_KEYS.has(key)) return { value: parseDate(f.value), source: f.source };
+  if (NUMBER_KEYS.has(key)) return { value: parseNumber(f.value), source: f.source };
+  return f;
+}
 
 function buildPrompt(fileName: string, docDate: string | null, text: string) {
   return [
@@ -119,15 +175,32 @@ async function extractForCompany(
       prompt: buildPrompt(doc.path, doc.updated_at, doc.content),
     });
 
+    // Noise gate: skip documents that aren't profile documents at all.
+    if (!object.is_profile_document) continue;
+
     for (const key of Object.keys(extractionSchema.shape) as (keyof Extraction)[]) {
-      if (key === "officers" || key === "shareholders") continue;
-      mergeFact(profile, key, object[key] as { value: unknown; source: string | null });
+      if (key === "officers" || key === "shareholders" || key === "is_profile_document") {
+        continue;
+      }
+      mergeFact(profile, key, sanitizeFact(key, object[key]));
     }
     if (object.officers.length) {
-      profile.officers = [...(profile.officers as []), ...object.officers];
+      profile.officers = [
+        ...(profile.officers as never[]),
+        ...object.officers.map((o) => ({
+          ...o,
+          appointed_date: parseDate(o.appointed_date),
+        })),
+      ];
     }
     if (object.shareholders.length) {
-      profile.shareholders = [...(profile.shareholders as []), ...object.shareholders];
+      profile.shareholders = [
+        ...(profile.shareholders as never[]),
+        ...object.shareholders.map((s) => ({
+          ...s,
+          shares: parseNumber(s.shares),
+        })),
+      ];
     }
     if (!regNo && object.registration_no.value) regNo = object.registration_no.value;
     processed.push(doc.path);
