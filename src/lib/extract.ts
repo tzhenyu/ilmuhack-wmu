@@ -44,7 +44,13 @@ export async function extractAndStore(
     };
   }
 
-  const { error } = await upsertContent(supabase, bucket, objectPath, content, "ready");
+  const { error } = await upsertContent(
+    supabase,
+    bucket,
+    objectPath,
+    content,
+    "ready",
+  );
   if (error) {
     console.error(`[extract] DB upsert failed for ${bucket}/${objectPath}:`, error.message);
     return { ok: false, error: error.message };
@@ -62,10 +68,14 @@ async function upsertContent(
   content: string,
   status: "ready" | "failed",
 ) {
+  // First path segment is the company folder (null for bucket-root files).
+  const slashIndex = objectPath.indexOf("/");
+  const company = slashIndex > 0 ? objectPath.slice(0, slashIndex) : null;
   return supabase.from("doc_contents").upsert(
     {
       bucket,
       path: objectPath,
+      company,
       content,
       status,
       updated_at: new Date().toISOString(),

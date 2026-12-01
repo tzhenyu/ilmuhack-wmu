@@ -4,6 +4,10 @@
 create table if not exists public.doc_contents (
   bucket text not null,
   path text not null,
+  -- Root folder of the file path inside the bucket, treated as the company
+  -- name (null for files at the bucket root). Lets NER/query group documents
+  -- per company without parsing the path.
+  company text,
   content text not null default '',
   status text not null default 'ready' check (status in ('ready', 'failed')),
   updated_at timestamptz not null default now(),
