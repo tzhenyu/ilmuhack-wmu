@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getGoogleAccessToken } from "@/lib/google/drive";
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PDF_MIME = "application/pdf";
 
 /**
  * Lists Google Drive files for the signed-in user. When a folderId is given,
@@ -19,12 +22,13 @@ export async function GET(request: Request) {
   const q = folderId
     ? `'${folderId}' in parents and trashed = false`
     : "'root' in parents and trashed = false";
+  const mimeFilter = `and (mimeType = '${FOLDER_MIME}' or mimeType = '${DOCX_MIME}' or mimeType = '${PDF_MIME}')`;
 
   const params = new URLSearchParams({
     pageSize: "50",
     orderBy: "folder,modifiedTime desc",
     fields: "files(id,name,mimeType,size,modifiedTime)",
-    q,
+    q: `${q} ${mimeFilter}`,
   });
 
   const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
