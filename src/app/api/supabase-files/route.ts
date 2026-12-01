@@ -53,7 +53,15 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     files: (files ?? [])
-      .filter((file) => !file.name.endsWith("/") && file.name !== ".placeholder")
+      .filter(
+      (file) =>
+        !file.name.endsWith("/") &&
+        file.name !== ".placeholder" &&
+        // The "template" folder (used by makeTemplate) is only for the
+        // templates UI, not the regular folder listing — hidden at the top
+        // level; a user-named folder can't collide unless literally "template".
+        !(path === "" && file.name === TEMPLATE_FOLDER),
+    )
       .map((file) => ({
         // The id is the object path relative to the bucket (including any
         // subfolder prefix) — the download/update/delete routes prepend the
