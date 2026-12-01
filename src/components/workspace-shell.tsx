@@ -96,6 +96,7 @@ export function WorkspaceShell() {
   const [creatingFromTemplate, setCreatingFromTemplate] = useState(false);
   // Drag-and-drop move: id of the folder row currently hovered as a drop target.
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(
@@ -261,6 +262,37 @@ export function WorkspaceShell() {
     }
   }
 
+  // Runs LLM profile extraction (sections 1-4) over all doc_contents rows of
+  // the current folder's company, merging facts into company_profiles.
+  async function handleExtractProfile() {
+    if (extracting) return;
+    const company = activeFolder.key === "supabase" ? (subfolder?.id ?? null) : null;
+    if (!company) {
+      window.alert(
+        "Open a company subfolder first — extraction runs on one company's files at a time.",
+      );
+      return;
+    }
+    setExtracting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/company-profiles/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ company }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Extraction failed: ${res.status}`);
+      window.alert(
+        `Profile extraction done: ${data.processed} file(s) processed for "${company}".`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Profile extraction failed");
+    } finally {
+      setExtracting(false);
+    }
+  }
+
   async function handleDelete(file: DriveFile) {
     if (deletingId) return;
     setDeletingId(file.id);
@@ -412,6 +444,16 @@ export function WorkspaceShell() {
           className="hidden"
           onChange={(event) => handleUpload(event.target.files)}
         />
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-center"
+          onClick={handleExtractProfile}
+          disabled={extracting || activeFolder.key !== "supabase"}
+          title="Extract company profile facts (sections 1-4) from this folder's files"
+        >
+          {extracting ? "Extracting…" : "Extract Profile"}
+        </Button>
         <Button
           variant="outline"
           size="sm"
