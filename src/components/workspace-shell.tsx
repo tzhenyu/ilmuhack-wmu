@@ -656,9 +656,10 @@ export function WorkspaceShell() {
             </div>
             <div className="flex-1 overflow-y-auto px-4 py-3">
               <p className="mb-2 text-xs text-muted-foreground">
-                Pick a Drive folder — it and its documents will be copied into
-                {subfolder ? ` "${subfolder.name}"` : " Supabase"} (DOCX only,
-                subfolders included).
+                Pick a Drive folder — it and its documents (DOCX, PDF, Google
+                Docs) will be copied into
+                {subfolder ? ` "${subfolder.name}"` : " Supabase"}, subfolders
+                included.
               </p>
               {driveLoading && (
                 <p className="text-sm text-muted-foreground">Loading Drive folders…</p>

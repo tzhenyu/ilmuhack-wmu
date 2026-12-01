@@ -5,6 +5,7 @@ import { getGoogleAccessToken } from "@/lib/google/drive";
 const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PDF_MIME = "application/pdf";
 const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 
 /**
@@ -70,7 +71,12 @@ export async function POST(request: Request) {
     id: string,
     destPath: string,
   ) {
-    const fileName = `${name.replace(/\.docx$/i, "")}.docx`;
+    // Google Docs export as DOCX; everything else keeps its extension.
+    const isGoogleDoc = mimeType === GOOGLE_DOC_MIME;
+    const fileName = isGoogleDoc
+      ? `${name.replace(/\.docx$/i, "")}.docx`
+      : name;
+    const contentType = isGoogleDoc ? DOCX_MIME : mimeType;
     const target = destPath ? `${destPath}/${fileName}` : fileName;
     if (existingNames.has(target)) {
       skipped++;
@@ -78,10 +84,9 @@ export async function POST(request: Request) {
     }
 
     const idToken = encodeURIComponent(id);
-    const url =
-      mimeType === GOOGLE_DOC_MIME
-        ? `https://www.googleapis.com/drive/v3/files/${idToken}/export?mimeType=${encodeURIComponent(DOCX_MIME)}`
-        : `https://www.googleapis.com/drive/v3/files/${idToken}?alt=media`;
+    const url = isGoogleDoc
+      ? `https://www.googleapis.com/drive/v3/files/${idToken}/export?mimeType=${encodeURIComponent(DOCX_MIME)}`
+      : `https://www.googleapis.com/drive/v3/files/${idToken}?alt=media`;
 
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) {
@@ -92,7 +97,7 @@ export async function POST(request: Request) {
     const bytes = await res.arrayBuffer();
     const { error } = await supabase.storage
       .from("documents")
-      .upload(target, bytes, { contentType: DOCX_MIME, upsert: false });
+      .upload(target, bytes, { contentType, upsert: false });
     if (error) {
       errors.push(`${target}: upload failed (${error.message})`);
       return;
@@ -141,6 +146,7 @@ export async function POST(request: Request) {
             queue.push({ id: child.id, dest: childDest });
           } else if (
             child.mimeType === DOCX_MIME ||
+            child.mimeType === PDF_MIME ||
             child.mimeType === GOOGLE_DOC_MIME
           ) {
             await uploadDoc(child.name, child.mimeType, child.id, dest);
