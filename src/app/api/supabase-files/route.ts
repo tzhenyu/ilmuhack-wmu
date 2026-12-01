@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/server";
  *        document or a folder (empty placeholder object "name/.placeholder")
  * POST   { folderId, action: "move", id, targetPath } — move an object (or a
  *        whole folder, recursively) to targetPath ("" = bucket root)
+ * POST   { folderId, action: "makeTemplate", id } — copy a document into the
+ *        "template" folder of the same bucket (folder created if missing)
  * POST   multipart/form-data { file, folderId?, path? } — upload an existing
  *        .docx or .pdf file (the only accepted types)
  */
@@ -68,6 +70,9 @@ export async function GET(request: Request) {
   });
 }
 
+// Folder where template copies are stored (inside the documents bucket).
+const TEMPLATE_FOLDER = "template";
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
@@ -85,7 +90,7 @@ export async function POST(request: Request) {
     name?: string;
     type?: "file" | "folder";
     path?: string;
-    action?: "move";
+    action?: "move" | "makeTemplate";
     id?: string;
     targetPath?: string;
   } | null;
@@ -96,6 +101,10 @@ export async function POST(request: Request) {
 
   if (body?.action === "move") {
     return handleMove(request, supabase, bucket, body);
+  }
+
+  if (body?.action === "makeTemplate") {
+    return handleMakeTemplate(supabase, bucket, body);
   }
 
   if (body?.type === "folder") {
@@ -161,6 +170,39 @@ async function handleMove(
   }
 
   return NextResponse.json({ ok: true, id: target, name: sourceName });
+}
+
+/**
+ * Copy a document into the "template" folder of the bucket. The folder is
+ * created (via its .placeholder marker) on first use; an existing file of the
+ * same name there is overwritten with the latest content.
+ */
+async function handleMakeTemplate(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  body: { id?: string },
+) {
+  const sourcePath = body.id?.replace(/^\/+|\/+$/g, "");
+  if (!sourcePath) {
+    return NextResponse.json({ error: "Missing id" }, { status: 400 });
+  }
+  const sourceName = sourcePath.split("/").pop() ?? sourcePath;
+  const targetPath = `${TEMPLATE_FOLDER}/${sourceName}`;
+
+  try {
+    // Ensure the template folder exists (idempotent: upsert the marker).
+    await supabase.storage
+      .from(bucket)
+      .upload(`${TEMPLATE_FOLDER}/.placeholder`, new Blob([]), { upsert: true });
+    await copyObject(supabase, bucket, sourcePath, targetPath);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Copy to templates failed" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ ok: true, id: targetPath, name: sourceName });
 }
 
 /** Recursively copy an object (or a folder's whole subtree) to a new path. */

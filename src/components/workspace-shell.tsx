@@ -18,7 +18,7 @@ type DriveFile = {
 };
 
 type Folder = {
-  key: "supabase" | "drive";
+  key: "supabase" | "drive" | "templates";
   label: string;
   api: string;
   listQuery: string;
@@ -44,6 +44,15 @@ const FOLDERS: Folder[] = [
   },
 ];
 
+// Sidebar entry listing the "template" folder of the documents bucket.
+const TEMPLATES: Folder = {
+  key: "templates",
+  label: "Templates",
+  api: "/api/supabase-files",
+  listQuery: `folderId=${SUPABASE_BUCKET}&path=template`,
+  editable: false,
+};
+
 function formatSize(size: string | number | null) {
   if (size == null) return "—";
   const bytes = Number(size);
@@ -65,8 +74,7 @@ function formatDate(date: string | null) {
 
 export function WorkspaceShell() {
   const router = useRouter();
-  const [activeFolder, setActiveFolder] = useState<Folder>(FOLDERS[0]);
-  const [files, setFiles] = useState<DriveFile[] | null>(null);
+  const [activeFolder, setActiveFolder] = useState<Folder>(FOLDERS[0]);  const [files, setFiles] = useState<DriveFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
@@ -213,6 +221,30 @@ export function WorkspaceShell() {
     }
   }
 
+  async function handleMakeTemplate(file: DriveFile) {
+    if (activeFolder.key !== "supabase" || deletingId) return;
+    setDeletingId(file.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: SUPABASE_BUCKET,
+          action: "makeTemplate",
+          id: file.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Save as template failed: ${res.status}`);
+      window.alert(`"${file.name}" saved to the Templates folder.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save as template");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleSyncToSupabase(payload: {
     docId?: string;
     folderId?: string;
@@ -331,6 +363,18 @@ export function WorkspaceShell() {
             {folder.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setActiveFolder(TEMPLATES)}
+          className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
+            activeFolder.key === "templates"
+              ? "bg-muted text-foreground"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+        >
+          <span aria-hidden>⭐</span>
+          Templates
+        </button>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col gap-3 p-3">
         <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-card">
@@ -467,16 +511,49 @@ export function WorkspaceShell() {
                   <span className="text-muted-foreground">
                     {formatDate(file.modifiedTime)}
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-xs text-destructive opacity-0 group-hover:opacity-100"
-                    onClick={() => handleDelete(file)}
-                    disabled={deletingId === file.id}
-                    title="Delete document"
+                  <ThreeDotMenu
+                    onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
+                    options={[
+                      {
+                        label: "Make this as a template",
+                        disabled: deletingId !== null,
+                        onClick: () => handleMakeTemplate(file),
+                      },
+                      {
+                        label: deletingId === file.id ? "Deleting…" : "Delete",
+                        disabled: deletingId !== null,
+                        onClick: () => handleDelete(file),
+                      },
+                    ]}
+                  />
+                </div>
+              ) : activeFolder.key === "templates" ? (
+                <div
+                  key={file.id}
+                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                >
+                  <Link
+                    href={`/editor/${encodeURIComponent(file.id)}?source=supabase`}
+                    className="truncate hover:underline"
+                    title={`Open ${file.name} in editor`}
                   >
-                    {deletingId === file.id ? "…" : "Delete"}
-                  </Button>
+                    <span aria-hidden>⭐ </span>
+                    {file.name}
+                  </Link>
+                  <span className="text-muted-foreground">{formatSize(file.size)}</span>
+                  <span className="text-muted-foreground">
+                    {formatDate(file.modifiedTime)}
+                  </span>
+                  <ThreeDotMenu
+                    onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
+                    options={[
+                      {
+                        label: deletingId === file.id ? "Deleting…" : "Delete",
+                        disabled: deletingId !== null,
+                        onClick: () => handleDelete(file),
+                      },
+                    ]}
+                  />
                 </div>
               ) : file.isFolder ? (
                 <div
