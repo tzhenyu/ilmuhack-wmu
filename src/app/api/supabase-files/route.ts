@@ -274,6 +274,13 @@ async function handleRename(
     .eq("user_id", uid)
     .eq("path", oldRel);
 
+  // Keep change-event source paths pointing at the renamed file too.
+  await supabase
+    .from("company_changes")
+    .update({ source_path: newRel })
+    .eq("user_id", uid)
+    .eq("source_path", oldRel);
+
   return NextResponse.json({ ok: true, id: target, name: safeName });
 }
 
