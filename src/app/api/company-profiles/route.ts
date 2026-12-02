@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         `registration_no.eq.${company}`,
       ].join(","),
     )
+    .order("updated_at", { ascending: false })
     .limit(1);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
