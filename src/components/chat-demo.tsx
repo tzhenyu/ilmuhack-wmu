@@ -21,12 +21,12 @@ export function ChatDemo() {
   }
 
   return (
-    <Card className="w-full max-w-2xl">
+    <Card className="flex min-h-0 w-full flex-1 flex-col">
       <CardHeader>
         <CardTitle>AI Chat Demo</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-col gap-2 min-h-24">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto">
           {messages.length === 0 && (
             <p className="text-sm text-muted-foreground">
               Ask anything to test the AI SDK streaming.
