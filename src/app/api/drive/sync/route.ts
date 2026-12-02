@@ -11,13 +11,15 @@ const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 /**
  * POST: copy Google Drive documents into the Supabase "documents" bucket.
  * Body:
- *   { docId }            — sync one document (name inferred from Drive)
- *   { folderId, path? }  — recursively sync a Drive folder, preserving the
- *                          subfolder structure (folders become
- *                          "name/.placeholder" markers like Add Folder)
- *   no body              — sync every editable document at the Drive root
+ *   { docId }                  — sync one document at the user's bucket root
+ *   { folderId, path?, name? } — import a Drive folder as a Supabase folder
+ *                                named `name` (or "Imported Folder") inside
+ *                                `path`, mirroring its subfolder structure
+ *                                ("name/.placeholder" markers like Add Folder)
+ *   no body                    — sync every editable document at the Drive root
  * Files already present in the bucket (same name at the same path) are
- * skipped, so this is safe to run repeatedly.
+ * skipped, so this is safe to run repeatedly. All paths land inside the
+ * signed-in user's own "{uid}/" prefix.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -35,12 +37,16 @@ export async function POST(request: Request) {
     docId?: string;
     folderId?: string;
     path?: string;
+    name?: string;
   } | null;
+  const uid = data.user.id;
+  // Every storage operation lands inside the user's own "{uid}/" prefix.
+  const prefix = `${uid}/`;
 
   // Names already in the bucket, so re-syncs don't duplicate or overwrite.
-  const { data: existing } = await supabase.storage.from("documents").list("", {
-    limit: 1000,
-  });
+  const { data: existing } = await supabase.storage
+    .from("documents")
+    .list(prefix, { limit: 1000 });
   const existingNames = new Set((existing ?? []).map((f) => f.name));
 
   let synced = 0;
@@ -77,7 +83,7 @@ export async function POST(request: Request) {
       ? `${name.replace(/\.docx$/i, "")}.docx`
       : name;
     const contentType = isGoogleDoc ? DOCX_MIME : mimeType;
-    const target = destPath ? `${destPath}/${fileName}` : fileName;
+    const target = `${prefix}${destPath ? `${destPath}/${fileName}` : fileName}`;
     if (existingNames.has(target)) {
       skipped++;
       return;
@@ -119,10 +125,25 @@ export async function POST(request: Request) {
       const meta = await metaRes.json();
       await uploadDoc(meta.name, meta.mimeType, body.docId, "");
     } else if (body?.folderId) {
-      // Folder sync: walk the Drive folder recursively, mirroring structure.
+      // Folder import: the Drive folder itself becomes a Supabase folder
+      // (marker + children) inside the user's scope, under `path` if given.
       const basePath = body.path?.replace(/^\/+|\/+$/g, "") ?? "";
+      const rootName = body.name?.trim() || "Imported Folder";
+      const rootDest = basePath ? `${basePath}/${rootName}` : rootName;
+      const rootMarker = `${prefix}${rootDest}/.placeholder`;
+      if (!existingNames.has(`${rootDest}/.placeholder`)) {
+        const { error } = await supabase.storage
+          .from("documents")
+          .upload(rootMarker, new Blob([]), { upsert: false });
+        if (error && !error.message.includes("exists")) {
+          throw new Error(`Folder create failed: ${error.message}`);
+        }
+        existingNames.add(`${rootDest}/.placeholder`);
+      }
+
+      // Walk the Drive folder recursively, mirroring its structure.
       const queue: Array<{ id: string; dest: string }> = [
-        { id: body.folderId, dest: basePath },
+        { id: body.folderId, dest: rootDest },
       ];
       while (queue.length > 0) {
         const { id, dest } = queue.shift()!;
@@ -132,7 +153,7 @@ export async function POST(request: Request) {
         for (const child of children) {
           if (child.mimeType === DRIVE_FOLDER_MIME) {
             const childDest = dest ? `${dest}/${child.name}` : child.name;
-            const marker = `${childDest}/.placeholder`;
+            const marker = `${prefix}${childDest}/.placeholder`;
             if (!existingNames.has(marker) && !existingNames.has(childDest)) {
               const { error } = await supabase.storage
                 .from("documents")

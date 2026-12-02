@@ -213,6 +213,7 @@ export function WorkspaceShell() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           folderId: driveSelected.id,
+          name: driveSelected.name,
           path: subfolder?.id ?? "",
         }),
       });
