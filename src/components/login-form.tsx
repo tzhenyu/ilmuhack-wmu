@@ -58,6 +58,26 @@ export function LoginForm() {
     setLoading(false);
   }
 
+  async function handleGuestSignIn() {
+    setError(null);
+    setLoading(true);
+
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email: "test@example.com",
+      password: "123123",
+    });
+
+    if (error) {
+      setError(error.message);
+      setLoading(false);
+      return;
+    }
+
+    router.replace("/");
+    router.refresh();
+  }
+
   async function handleGoogleSignIn() {
     setError(null);
 
@@ -128,7 +148,11 @@ export function LoginForm() {
           <span className="h-px flex-1 bg-border" />
         </div>
 
-        <Button variant="outline" onClick={handleGoogleSignIn}>
+        <Button variant="outline" onClick={handleGuestSignIn} disabled={loading}>
+          Continue as guest
+        </Button>
+
+        <Button variant="outline" onClick={handleGoogleSignIn} disabled={loading}>
           Continue with Google
         </Button>
 
