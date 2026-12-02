@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
+import { NotificationBell } from "@/components/notification-bell";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -355,16 +356,20 @@ export function WorkspaceShell() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? `Extraction failed: ${res.status}`);
-      // The profile just changed — refetch it for the info/changes panels.
+      // The profile and the change notifications just changed — refetch both.
       void mutateGlobal(
         (key) =>
           typeof key === "string" &&
-          key.startsWith("/api/company-profiles?company="),
+          (key.startsWith("/api/company-profiles?company=") ||
+            key.startsWith("/api/company-changes")),
         undefined,
         { revalidate: true },
       );
       window.alert(
-        `Profile extraction done: ${data.processed} file(s) processed for "${company}".`,
+        `Profile extraction done: ${data.processed} file(s) processed for "${company}"` +
+          (typeof data.changesDetected === "number"
+            ? `, ${data.changesDetected} change(s) detected.`
+            : "."),
       );
     } catch (err) {
       setMutationError(err instanceof Error ? err.message : "Profile extraction failed");
@@ -805,6 +810,7 @@ export function WorkspaceShell() {
             <span className="text-sm text-muted-foreground">
               {subfolder?.name ?? activeFolder.label}
             </span>
+            <NotificationBell />
             {subfolder && (
               <Button
                 variant="outline"
