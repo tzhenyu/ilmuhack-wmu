@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getGoogleAccessToken } from "@/lib/google/drive";
+import { extractAndStore } from "@/lib/extract";
 
 const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 const DOCX_MIME =
@@ -110,6 +111,16 @@ export async function POST(request: Request) {
     }
     existingNames.add(target);
     synced++;
+
+    // Extract text into doc_contents so profile extraction can see Drive
+    // imports too. Extraction failure doesn't lose the stored file.
+    const file = new File([bytes], fileName, { type: contentType });
+    const extract = await extractAndStore(supabase, "documents", target, file);
+    if (!extract.ok) {
+      console.error(
+        `[drive/sync] extraction failed for ${target}: ${extract.error}`,
+      );
+    }
   }
 
   try {
