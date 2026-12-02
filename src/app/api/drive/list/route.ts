@@ -43,12 +43,15 @@ export async function GET(request: Request) {
   }
 
   const data = await res.json();
-  return NextResponse.json({
-    files: (data.files ?? []).map((file: { id: string; name: string; mimeType: string; size?: string | number | null; modifiedTime?: string | null }) => ({
-      ...file,
-      isFolder: file.mimeType === FOLDER_MIME,
-    })),
-  });
+  return NextResponse.json(
+    {
+      files: (data.files ?? []).map((file: { id: string; name: string; mimeType: string; size?: string | number | null; modifiedTime?: string | null }) => ({
+        ...file,
+        isFolder: file.mimeType === FOLDER_MIME,
+      })),
+    },
+    { headers: { "Cache-Control": "private, max-age=15, stale-while-revalidate=60" } },
+  );
 }
 /**
  * POST { name } — create a folder in Drive. Takes an optional parentId

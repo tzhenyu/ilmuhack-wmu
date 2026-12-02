@@ -72,6 +72,11 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
+    // Short private cache: repeat navigations are served from the browser
+    // cache, then revalidated in the background (stale-while-revalidate).
+    headers: {
+      "Cache-Control": "private, max-age=15, stale-while-revalidate=60",
+    },
     files: (files ?? [])
       .filter(
       (file) =>

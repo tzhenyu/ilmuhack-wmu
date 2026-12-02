@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import useSWR, { useSWRConfig } from "swr";
 import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyChangesPanel } from "@/components/company-changes-panel";
@@ -70,9 +71,11 @@ function formatDate(date: string | null) {
 
 export function WorkspaceShell() {
   const router = useRouter();
-  const [activeFolder, setActiveFolder] = useState<Folder>(FOLDERS[0]);  const [files, setFiles] = useState<DriveFile[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { mutate: mutateGlobal } = useSWRConfig();
+  const [activeFolder, setActiveFolder] = useState<Folder>(FOLDERS[0]);
+  // Errors from mutations (create/rename/delete/upload/…) — listing errors
+  // come from SWR separately.
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
   // Current subfolder (per tab) and ancestor stack for "back" navigation.
@@ -108,48 +111,62 @@ export function WorkspaceShell() {
   // only through Google OAuth), so detect it once on mount.
   const [googleLinked, setGoogleLinked] = useState(false);
 
+  // Cache key for the current folder listing. SWR keeps the previous list on
+  // screen during navigation/refetch and caches per folder+path, so repeated
+  // navigations render instantly from cache.
+  const listKey =
+    activeFolder.key === "templates"
+      ? `${TEMPLATES.api}?${TEMPLATES.listQuery}`
+      : subfolder
+        ? `${activeFolder.api}?${activeFolder.listQuery}&path=${encodeURIComponent(subfolder.id)}`
+        : `${activeFolder.api}?${activeFolder.listQuery}`;
+
+  const {
+    data: listData,
+    error: listError,
+    isLoading: loading,
+    mutate: mutateFiles,
+  } = useSWR<{ files: DriveFile[] }>(listKey, async (url: string) => {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
+    return data;
+  });
+  const files = listData?.files ?? null;
+  // Mutation errors (create/rename/delete/upload/…) shown alongside the SWR
+  // listing error.
+  const error = [
+    listError instanceof Error ? listError.message : null,
+    mutationError,
+  ].find(Boolean) ?? null;
+  // After any mutation, revalidate the current listing in the background
+  // (cached data stays visible meanwhile).
+  const refreshFiles = useCallback(() => {
+    void mutateFiles();
+  }, [mutateFiles]);
+
   useEffect(() => {
     const supabase = createClient();
+    // getSession reads the local session without a network round-trip.
     supabase.auth
-      .getUser()
+      .getSession()
       .then(({ data }) => {
-        const identities = data.user?.identities ?? [];
+        const identities = data.session?.user?.identities ?? [];
         setGoogleLinked(identities.some((i) => i.provider === "google"));
       })
       .catch(() => setGoogleLinked(false));
   }, []);
 
-  const loadFiles = useCallback(
-    // `currentSubfolder` is passed explicitly instead of read from state:
-    // callers navigate with setSubfolder + immediate reload, and the state
-    // update wouldn't be visible to this closure yet.
-    async (folder: Folder, currentSubfolder?: { id: string } | null) => {
-      setLoading(true);
-      setError(null);
-      setFiles(null);
-      try {
-        let query = folder.listQuery;
-        if (folder.key === "supabase" && currentSubfolder) {
-          query = `${query}&path=${encodeURIComponent(currentSubfolder.id)}`;
-        }
-        const res = await fetch(`${folder.api}?${query}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
-        setFiles(data.files ?? []);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load files");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [],
-  );
-
+  // Switching sidebar tabs resets the breadcrumb; SWR keeps the per-path
+  // cache so revisiting a folder renders instantly. Keyed on the tab only —
+  // subfolder navigation mutates that same state, so it must not re-trigger.
+  const [lastFolderKey, setLastFolderKey] = useState(activeFolder.key);
   useEffect(() => {
+    if (lastFolderKey === activeFolder.key) return;
+    setLastFolderKey(activeFolder.key);
     setSubfolder(null);
     setFolderPath([]);
-    loadFiles(activeFolder);
-  }, [activeFolder, loadFiles]);
+  }, [activeFolder.key, lastFolderKey]);
 
   async function handleCreate(type: "file" | "folder") {
     if (creating) return;
@@ -159,7 +176,7 @@ export function WorkspaceShell() {
         : window.prompt("Document name", "Untitled");
     if (!name || !name.trim()) return;
     setCreating(type);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/supabase-files", {
         method: "POST",
@@ -173,12 +190,12 @@ export function WorkspaceShell() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
       if (type === "file") {
         router.push(`/editor/x?source=supabase&path=${encodeURIComponent(data.id)}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create document");
+      setMutationError(err instanceof Error ? err.message : "Failed to create document");
     } finally {
       setCreating(null);
     }
@@ -187,7 +204,7 @@ export function WorkspaceShell() {
   async function openDriveDialog() {
     setDriveDialogOpen(true);
     setDriveLoading(true);
-    setError(null);
+    setMutationError(null);
     setDriveFolders(null);
     setDriveSelected(null);
     try {
@@ -198,7 +215,7 @@ export function WorkspaceShell() {
         (data.files ?? []).filter((file: DriveFile) => file.isFolder),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Drive folders");
+      setMutationError(err instanceof Error ? err.message : "Failed to load Drive folders");
       setDriveFolders([]);
     } finally {
       setDriveLoading(false);
@@ -210,7 +227,7 @@ export function WorkspaceShell() {
   async function handleImportFromDrive() {
     if (!driveSelected || importing) return;
     setImporting(true);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/drive/sync", {
         method: "POST",
@@ -229,9 +246,9 @@ export function WorkspaceShell() {
       window.alert(
         `Imported "${driveSelected.name}" from Google Drive: ${parts.join(", ")}.`,
       );
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to import from Drive");
+      setMutationError(err instanceof Error ? err.message : "Failed to import from Drive");
     } finally {
       setImporting(false);
     }
@@ -240,7 +257,7 @@ export function WorkspaceShell() {
   async function openTemplateDialog() {
     setTemplateDialogOpen(true);
     setTemplatesLoading(true);
-    setError(null);
+    setMutationError(null);
     setTemplates(null);
     setSelectedTemplate(null);
     setTemplateDocName("");
@@ -257,7 +274,7 @@ export function WorkspaceShell() {
         setTemplateDocName(`From ${list[0].name.replace(/\.docx$/i, "")}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load templates");
+      setMutationError(err instanceof Error ? err.message : "Failed to load templates");
       setTemplates([]);
     } finally {
       setTemplatesLoading(false);
@@ -267,7 +284,7 @@ export function WorkspaceShell() {
   async function handleCreateFromTemplate() {
     if (!selectedTemplate || creatingFromTemplate) return;
     setCreatingFromTemplate(true);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/supabase-files", {
         method: "POST",
@@ -284,11 +301,11 @@ export function WorkspaceShell() {
       if (!res.ok) throw new Error(data.error ?? `Create failed: ${res.status}`);
       setTemplateDialogOpen(false);
       if (activeFolder.key === "supabase") {
-        await loadFiles(activeFolder, subfolder);
+        refreshFiles();
       }
       router.push(`/editor/x?source=supabase&path=${encodeURIComponent(data.id)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create from template");
+      setMutationError(err instanceof Error ? err.message : "Failed to create from template");
     } finally {
       setCreatingFromTemplate(false);
     }
@@ -297,7 +314,7 @@ export function WorkspaceShell() {
   async function handleUpload(files: FileList | null) {
     if (!files?.length || uploading) return;
     setUploading(true);
-    setError(null);
+    setMutationError(null);
     try {
       for (const file of Array.from(files)) {
         const form = new FormData();
@@ -308,9 +325,9 @@ export function WorkspaceShell() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? `Upload failed: ${res.status}`);
       }
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload document");
+      setMutationError(err instanceof Error ? err.message : "Failed to upload document");
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -329,7 +346,7 @@ export function WorkspaceShell() {
       return;
     }
     setExtracting(true);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/company-profiles/extract", {
         method: "POST",
@@ -338,11 +355,19 @@ export function WorkspaceShell() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? `Extraction failed: ${res.status}`);
+      // The profile just changed — refetch it for the info/changes panels.
+      void mutateGlobal(
+        (key) =>
+          typeof key === "string" &&
+          key.startsWith("/api/company-profiles?company="),
+        undefined,
+        { revalidate: true },
+      );
       window.alert(
         `Profile extraction done: ${data.processed} file(s) processed for "${company}".`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Profile extraction failed");
+      setMutationError(err instanceof Error ? err.message : "Profile extraction failed");
     } finally {
       setExtracting(false);
     }
@@ -351,7 +376,7 @@ export function WorkspaceShell() {
   async function handleDelete(file: DriveFile) {
     if (deletingId) return;
     setDeletingId(file.id);
-    setError(null);
+    setMutationError(null);
     try {
       // Send the object path as a query param: folder markers like
       // "name/.placeholder" contain a slash that doesn't survive being
@@ -364,9 +389,9 @@ export function WorkspaceShell() {
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Delete failed: ${res.status}`);
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete document");
+      setMutationError(err instanceof Error ? err.message : "Failed to delete document");
     } finally {
       setDeletingId(null);
     }
@@ -375,7 +400,7 @@ export function WorkspaceShell() {
   async function handleMakeTemplate(file: DriveFile) {
     if (activeFolder.key !== "supabase" || deletingId) return;
     setDeletingId(file.id);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/supabase-files", {
         method: "POST",
@@ -390,7 +415,7 @@ export function WorkspaceShell() {
       if (!res.ok) throw new Error(data.error ?? `Save as template failed: ${res.status}`);
       window.alert(`"${file.name}" saved to the Templates folder.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save as template");
+      setMutationError(err instanceof Error ? err.message : "Failed to save as template");
     } finally {
       setDeletingId(null);
     }
@@ -401,7 +426,7 @@ export function WorkspaceShell() {
     const name = window.prompt("Rename to", file.name);
     if (!name || !name.trim() || name.trim() === file.name) return;
     setRenamingId(file.id);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/supabase-files", {
         method: "POST",
@@ -415,9 +440,9 @@ export function WorkspaceShell() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Rename failed: ${res.status}`);
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to rename document");
+      setMutationError(err instanceof Error ? err.message : "Failed to rename document");
     } finally {
       setRenamingId(null);
     }
@@ -430,7 +455,7 @@ export function WorkspaceShell() {
   }) {
     if (syncing) return;
     setSyncing("bulk");
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetch("/api/drive/sync", {
         method: "POST",
@@ -443,7 +468,7 @@ export function WorkspaceShell() {
       if (data.errors?.length) parts.push(`${data.errors.length} failed`);
       window.alert(`Drive → Supabase sync: ${parts.join(", ")}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to sync documents");
+      setMutationError(err instanceof Error ? err.message : "Failed to sync documents");
     } finally {
       setSyncing(null);
     }
@@ -458,7 +483,7 @@ export function WorkspaceShell() {
     const targetPath = targetFolder?.id ?? "";
     const currentPrefix = subfolder?.id ? `${subfolder.id}/` : "";
     if ((targetPath ? `${targetPath}/` : currentPrefix) === sourcePath) return;
-    setError(null);
+    setMutationError(null);
     setDropTargetId(null);
     try {
       const res = await fetch("/api/supabase-files", {
@@ -473,9 +498,9 @@ export function WorkspaceShell() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Move failed: ${res.status}`);
-      await loadFiles(activeFolder, subfolder);
+      refreshFiles();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to move document");
+      setMutationError(err instanceof Error ? err.message : "Failed to move document");
     }
   }
 
@@ -789,7 +814,7 @@ export function WorkspaceShell() {
                   const parent = next[next.length - 1] ?? null;
                   setFolderPath(next);
                   setSubfolder(parent);
-                  loadFiles(activeFolder, parent);
+                  refreshFiles();
                 }}
                 disabled={loading}
               >
@@ -799,7 +824,7 @@ export function WorkspaceShell() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => loadFiles(activeFolder, subfolder)}
+              onClick={refreshFiles}
               disabled={loading}
             >
               Refresh
@@ -856,7 +881,6 @@ export function WorkspaceShell() {
                       // Drive navigates by folder id; Supabase by path
                       // (the list API prefixes the path onto child ids).
                       setSubfolder({ id: file.id, name: file.name });
-                      loadFiles(activeFolder, { id: file.id });
                     }}
                   >
                     <span aria-hidden>📁 </span>

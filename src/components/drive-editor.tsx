@@ -314,17 +314,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     async function open() {
       try {
         const supabase = createClient();
-        const { data } = await supabase.auth.getUser();
+        // getSession reads the cached local session — no network round-trip.
+        const { data } = await supabase.auth.getSession();
         let editorUser: EditorUser | null = null;
-        if (data.user) {
+        if (data.session?.user) {
           editorUser = {
-            id: data.user.id,
+            id: data.session!.user.id,
             name:
-              (data.user.user_metadata?.full_name as string | undefined) ??
-              (data.user.user_metadata?.name as string | undefined) ??
-              data.user.email?.split("@")[0] ??
+              (data.session!.user.user_metadata?.full_name as string | undefined) ??
+              (data.session!.user.user_metadata?.name as string | undefined) ??
+              data.session!.user.email?.split("@")[0] ??
               "User",
-            email: data.user.email ?? "",
+            email: data.session!.user.email ?? "",
           };
           if (!cancelled) setUser(editorUser);
         }

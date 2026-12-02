@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import useSWR from "swr";
 
 type OfficersRow = {
   name: string;
@@ -117,35 +117,24 @@ function buildEvents(profile: Profile): ChangeEvent[] {
 }
 
 export function CompanyChangesPanel({ company }: { company: string | null }) {
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!company) {
-      setProfile(null);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetch(`/api/company-profiles?company=${encodeURIComponent(company)}`)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
-        if (!cancelled) setProfile(data.profile ?? null);
-      })
-      .catch((err) => {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "Failed to load changes");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [company]);
+  // Same URL as CompanyInfoPanel, so SWR deduplicates the request between
+  // the two panels and caches per company for instant revisits.
+  const {
+    data,
+    error: fetchError,
+    isLoading: loading,
+  } = useSWR<{ profile: Profile | null }>(
+    company ? `/api/company-profiles?company=${encodeURIComponent(company)}` : null,
+    async (url: string) => {
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Request failed: ${res.status}`);
+      return data;
+    },
+    { keepPreviousData: true },
+  );
+  const profile = data?.profile ?? null;
+  const error = fetchError instanceof Error ? fetchError.message : null;
 
   if (!company) return null;
 
