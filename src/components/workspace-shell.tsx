@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
+import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,8 @@ export function WorkspaceShell() {
   // Drag-and-drop move: id of the folder row currently hovered as a drop target.
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
+  // Right-panel tab: company info, change history, or chat.
+  const [panelTab, setPanelTab] = useState<"info" | "changes" | "chat">("info");
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Drive import requires a Google-linked identity (Drive scope is granted
   // only through Google OAuth), so detect it once on mount.
@@ -967,11 +970,34 @@ export function WorkspaceShell() {
           </div>
         </div>
       </main>
-      <aside className="hidden w-80 shrink-0 border-l p-3 xl:block">
-        <CompanyInfoPanel
-          company={activeFolder.key === "supabase" ? (subfolder?.id ?? null) : null}
-        />
-        <ChatDemo />
+      <aside className="hidden w-80 shrink-0 flex-col border-l p-3 xl:flex">
+        <div className="mb-3 flex gap-1 rounded-lg border p-1">
+          {(["info", "changes", "chat"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setPanelTab(tab)}
+              className={`flex-1 rounded-md px-2 py-1 text-xs font-medium ${
+                panelTab === tab
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {tab === "info" ? "Company Info" : tab === "changes" ? "Changes" : "Chat"}
+            </button>
+          ))}
+        </div>
+        {panelTab === "info" && (
+          <CompanyInfoPanel
+            company={activeFolder.key === "supabase" ? (subfolder?.id ?? null) : null}
+          />
+        )}
+        {panelTab === "changes" && (
+          <CompanyChangesPanel
+            company={activeFolder.key === "supabase" ? (subfolder?.id ?? null) : null}
+          />
+        )}
+        {panelTab === "chat" && <ChatDemo />}
       </aside>
     </div>
   );
