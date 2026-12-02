@@ -80,6 +80,7 @@ export function WorkspaceShell() {
   );
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   // "New from Template" dialog state.
@@ -389,6 +390,33 @@ export function WorkspaceShell() {
       setError(err instanceof Error ? err.message : "Failed to save as template");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleRename(file: DriveFile) {
+    if (renamingId) return;
+    const name = window.prompt("Rename to", file.name);
+    if (!name || !name.trim() || name.trim() === file.name) return;
+    setRenamingId(file.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: SUPABASE_BUCKET,
+          action: "rename",
+          id: file.id,
+          name: name.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `Rename failed: ${res.status}`);
+      await loadFiles(activeFolder, subfolder);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to rename document");
+    } finally {
+      setRenamingId(null);
     }
   }
 
@@ -835,16 +863,25 @@ export function WorkspaceShell() {
                   <span className="text-muted-foreground">
                     {formatDate(file.modifiedTime)}
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-xs text-destructive opacity-0 group-hover:opacity-100"
-                    onClick={() => handleDelete(file)}
-                    disabled={deletingId === file.id}
-                    title="Delete folder"
-                  >
-                    {deletingId === file.id ? "…" : "Delete"}
-                  </Button>
+                  <ThreeDotMenu
+                    onBusyChange={(busy) =>
+                      setDeletingId(busy ? file.id : null)
+                    }
+                    options={[
+                      {
+                        label: "Rename",
+                        disabled:
+                          deletingId !== null || renamingId !== null,
+                        onClick: () => handleRename(file),
+                      },
+                      {
+                        label: "Delete",
+                        disabled:
+                          deletingId !== null || renamingId !== null,
+                        onClick: () => handleDelete(file),
+                      },
+                    ]}
+                  />
                 </div>
               ) : activeFolder.editable ? (
                 <div
@@ -871,13 +908,21 @@ export function WorkspaceShell() {
                     onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
                     options={[
                       {
+                        label: "Rename",
+                        disabled:
+                          deletingId !== null || renamingId !== null,
+                        onClick: () => handleRename(file),
+                      },
+                      {
                         label: "Make this as a template",
-                        disabled: deletingId !== null,
+                        disabled: deletingId !== null || renamingId !== null,
                         onClick: () => handleMakeTemplate(file),
                       },
                       {
-                        label: deletingId === file.id ? "Deleting…" : "Delete",
-                        disabled: deletingId !== null,
+                        label:
+                          deletingId === file.id ? "Deleting…" : "Delete",
+                        disabled:
+                          deletingId !== null || renamingId !== null,
                         onClick: () => handleDelete(file),
                       },
                     ]}
@@ -904,8 +949,14 @@ export function WorkspaceShell() {
                     onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
                     options={[
                       {
+                        label: "Rename",
+                        disabled:
+                          deletingId !== null || renamingId !== null,
+                        onClick: () => handleRename(file),
+                      },
+                      {
                         label: deletingId === file.id ? "Deleting…" : "Delete",
-                        disabled: deletingId !== null,
+                        disabled: deletingId !== null || renamingId !== null,
                         onClick: () => handleDelete(file),
                       },
                     ]}

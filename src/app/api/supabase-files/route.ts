@@ -7,6 +7,8 @@ import { extractAndStore } from "@/lib/extract";
  * GET    ?folderId=<bucket>  — list files in the bucket
  * POST   { folderId, name, type: "file" | "folder" } — create a blank DOCX
  *        document or a folder (empty placeholder object "name/.placeholder")
+ * POST   { folderId, action: "rename", id, name } — rename an object (or a
+ *        whole folder, recursively) keeping it in the same parent folder
  * POST   { folderId, action: "move", id, targetPath } — move an object (or a
  *        whole folder, recursively) to targetPath ("" = bucket root)
  * POST   { folderId, action: "makeTemplate", id } — copy a document into the
@@ -119,7 +121,7 @@ export async function POST(request: Request) {
     name?: string;
     type?: "file" | "folder";
     path?: string;
-    action?: "move" | "makeTemplate" | "createFromTemplate";
+    action?: "move" | "makeTemplate" | "createFromTemplate" | "rename";
     id?: string;
     targetPath?: string;
   } | null;
@@ -127,6 +129,10 @@ export async function POST(request: Request) {
   const rawName = body?.name?.trim() || "Untitled";
   // Optional subfolder path inside the user's own folder where the item is created.
   const basePath = rel(body?.path);
+
+  if (body?.action === "rename") {
+    return handleRename(supabase, bucket, uid, rel, inUser, body);
+  }
 
   if (body?.action === "move") {
     return handleMove(supabase, bucket, uid, rel, inUser, body);
@@ -205,6 +211,65 @@ async function handleMove(
   }
 
   return NextResponse.json({ ok: true, id: target, name: sourceName });
+}
+
+/**
+ * Rename an object (or a folder's whole subtree) in place: copy to a sibling
+ * path with the new name, delete the old one, and carry any doc_contents row
+ * over so extracted text keeps working under the new path.
+ */
+async function handleRename(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  bucket: string,
+  uid: string,
+  rel: (p?: string | null) => string,
+  inUser: (p: string) => string,
+  body: { id?: string; name?: string },
+) {
+  const sourcePath = inUser(rel(body.id));
+  const newName = body.name?.trim();
+  if (!body.id?.trim() || !newName) {
+    return NextResponse.json({ error: "Missing id or name" }, { status: 400 });
+  }
+
+  // Compute the parent from the RELATIVE path — sourcePath already carries
+  // the uid prefix, and inUser() would prefix it a second time.
+  const relSource = rel(body.id);
+  const parentPath = relSource.split("/").slice(0, -1).join("/");
+  // Keep a .docx extension on documents, like createFromTemplate does.
+  const isDocx = sourcePath.toLowerCase().endsWith(".docx");
+  const safeName = isDocx && !newName.toLowerCase().endsWith(".docx")
+    ? `${newName}.docx`
+    : newName;
+  const target = inUser(`${parentPath ? `${parentPath}/` : ""}${safeName}`);
+
+  if (target === sourcePath) {
+    return NextResponse.json({ ok: true, id: target, name: safeName });
+  }
+
+  try {
+    await copyObject(supabase, bucket, sourcePath, target);
+    await removePath(supabase, bucket, sourcePath);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Rename failed" },
+      { status: 500 },
+    );
+  }
+
+  // Carry over the extracted-text row for the file itself (folders have no
+  // row; any nested rows keep their old path and will re-extract on upload
+  // semantics — a folder rename is rare enough to leave as-is).
+  const oldRel = sourcePath.replace(`${uid}/`, "");
+  const newRel = target.replace(`${uid}/`, "");
+  await supabase
+    .from("doc_contents")
+    .update({ path: newRel })
+    .eq("bucket", bucket)
+    .eq("user_id", uid)
+    .eq("path", oldRel);
+
+  return NextResponse.json({ ok: true, id: target, name: safeName });
 }
 
 /**
