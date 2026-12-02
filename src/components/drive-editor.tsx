@@ -78,7 +78,61 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [showFields, setShowFields] = useState(true);
-  const markDirty = useCallback(() => setDirty(true), []);
+  // Autosave: debounce content changes for AUTOSAVE_DELAY_MS, then run the
+  // same PUT the Save button uses. Typing continuously re-arms the timer, so
+  // a burst of edits produces at most one upload per quiet period.
+  const AUTOSAVE_DELAY_MS = 2000;
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const saveFnRef = useRef<() => Promise<void>>(async () => {});
+
+  const clearAutosaveTimer = useCallback(() => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAutosave = useCallback(() => {
+    clearAutosaveTimer();
+    autosaveTimerRef.current = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      if (savingRef.current) {
+        // A save is already in flight; run again right after it finishes.
+        autosaveTimerRef.current = setTimeout(() => {
+          autosaveTimerRef.current = null;
+          void saveFnRef.current();
+        }, 1000);
+        return;
+      }
+      void saveFnRef.current();
+    }, AUTOSAVE_DELAY_MS);
+  }, [clearAutosaveTimer]);
+
+  const markDirty = useCallback(() => {
+    dirtyRef.current = true;
+    setDirty(true);
+    scheduleAutosave();
+  }, [scheduleAutosave]);
+
+  // Flush pending edits when the tab is hidden or closed (best effort —
+  // the browser may cut the request short on a hard close).
+  useEffect(() => {
+    const flush = () => {
+      if (dirtyRef.current && !savingRef.current) void saveFnRef.current();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
+      clearAutosaveTimer();
+    };
+  }, [clearAutosaveTimer]);
 
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
@@ -366,9 +420,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [docId, source, markDirty, refreshFields]);
 
-  async function handleSave() {
+  const handleSave = useCallback(async () => {
     const superdoc = superdocRef.current;
-    if (!superdoc || saving) return;
+    if (!superdoc || savingRef.current) return;
+    clearAutosaveTimer();
+    savingRef.current = true;
     setSaving(true);
     try {
       const blob = await superdoc.export({
@@ -394,13 +450,20 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         throw new Error(body?.error ?? `Upload failed (${upload.status})`);
       }
       setSavedAt(new Date().toLocaleTimeString());
+      dirtyRef.current = false;
       setDirty(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }
+  }, [docId, source, clearAutosaveTimer]);
+
+  // Keep the refs autosave/flush use pointing at the latest save closure.
+  useEffect(() => {
+    saveFnRef.current = handleSave;
+  }, [handleSave]);
 
   return (
     <div className="flex h-full flex-col bg-background">
@@ -424,10 +487,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               )}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              {savedAt ? (
-                <span>Saved {savedAt}</span>
+              {saving ? (
+                <span>Saving…</span>
               ) : dirty ? (
-                <span>Unsaved changes</span>
+                <span>Autosaving in a moment…</span>
+              ) : savedAt ? (
+                <span>Saved {savedAt}</span>
               ) : (
                 <span>All changes saved</span>
               )}
