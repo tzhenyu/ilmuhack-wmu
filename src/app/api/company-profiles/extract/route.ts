@@ -135,8 +135,10 @@ const extractionSchema = z.object({
 type Extraction = z.infer<typeof extractionSchema>;
 
 const SYSTEM = `You extract company profile facts from a single document's text.
-First set is_profile_document: true ONLY if the document actually states company
-profile facts (company registry extract, profile sheet, annual return) — contracts,
+First set is_profile_document: true if the document is ABOUT the company itself —
+any SSM/registry filing, certificate, notice, or extract (registration application,
+notice of registration, certificate of incorporation, annual return, change-of-address
+notice, profile sheet) counts, even if it states only one or two facts. Contracts,
 letters, invoices and other unrelated documents are noise, set it to false and leave
 everything else null/empty.
 Otherwise return each top-level field as {value, source} where source is the file
