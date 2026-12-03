@@ -29,13 +29,13 @@ export async function extractAndStore(
       const { extractText, getDocumentProxy } = await import("unpdf");
       const pdf = await getDocumentProxy(new Uint8Array(buffer));
       const { text } = await extractText(pdf, { mergePages: true });
-      content = text;
+      content = normalizeWhitespace(text);
     } else {
       const mammoth = await import("mammoth");
       const { value } = await mammoth.extractRawText({ buffer });
       // mammoth only reads the body — DOCX headers live in word/header*.xml
       const headers = await extractDocxHeaders(buffer);
-      content = headers ? `${headers}\n\n${value}` : value;
+      content = normalizeWhitespace(headers ? `${headers}\n\n${value}` : value);
     }
   } catch (err) {
     console.error(
@@ -67,6 +67,18 @@ export async function extractAndStore(
     `[extract] ✓ ${bucket}/${objectPath} → doc_contents row saved (${content.length} chars)`,
   );
   return { ok: true };
+}
+
+// Collapses runs of blank lines and spaces so one paragraph = one line, at
+// most one blank line between paragraphs. Keeps token count for the LLM low
+// without changing the readable text itself.
+export function normalizeWhitespace(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 // Headers in a DOCX are separate XML parts (word/header*.xml); pull their

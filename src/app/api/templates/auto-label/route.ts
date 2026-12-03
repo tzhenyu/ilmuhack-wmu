@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeWhitespace } from "@/lib/extract";
 import { ilmuModels } from "@/lib/ai/provider";
 
 const fieldSchema = z.object({
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
     const mammoth = await import("mammoth");
     const buffer = Buffer.from(await blob.arrayBuffer());
     const { value } = await mammoth.extractRawText({ buffer });
-    text = value;
+    text = normalizeWhitespace(value);
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Text extraction failed" },
