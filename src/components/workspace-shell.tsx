@@ -32,6 +32,9 @@ type Folder = {
 };
 
 const SUPABASE_BUCKET = "documents";
+// Object path of the templates folder inside the user's own folder — the
+// destination for uploads made while the Templates tab is active.
+const TEMPLATE_PATH = "template";
 
 const FOLDERS: Folder[] = [
   {
@@ -350,7 +353,14 @@ export function WorkspaceShell() {
         const form = new FormData();
         form.append("file", file);
         form.append("folderId", SUPABASE_BUCKET);
-        form.append("path", subfolder?.id ?? "");
+        // Templates tab uploads land in the "template" folder so they show
+        // up in the Templates listing; other tabs use the open subfolder.
+        form.append(
+          "path",
+          activeFolder.key === "templates"
+            ? TEMPLATE_PATH
+            : (subfolder?.id ?? ""),
+        );
         const res = await fetch("/api/supabase-files", { method: "POST", body: form });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? `Upload failed: ${res.status}`);
@@ -426,30 +436,6 @@ export function WorkspaceShell() {
       refreshFiles();
     } catch (err) {
       setMutationError(err instanceof Error ? err.message : "Failed to delete document");
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
-  async function handleMakeTemplate(file: DriveFile) {
-    if (activeFolder.key !== "supabase" || deletingId) return;
-    setDeletingId(file.id);
-    setMutationError(null);
-    try {
-      const res = await fetch("/api/supabase-files", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          folderId: SUPABASE_BUCKET,
-          action: "makeTemplate",
-          id: file.id,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? `Save as template failed: ${res.status}`);
-      window.alert(`"${file.name}" saved to the Templates folder.`);
-    } catch (err) {
-      setMutationError(err instanceof Error ? err.message : "Failed to save as template");
     } finally {
       setDeletingId(null);
     }
@@ -611,12 +597,8 @@ export function WorkspaceShell() {
           size="sm"
           className="w-full justify-center"
           onClick={() => fileInputRef.current?.click()}
-          disabled={uploading || activeFolder.key !== "supabase"}
-          title={
-            activeFolder.key === "supabase"
-              ? "Upload a .docx or .pdf file"
-              : "Upload is only available for Supabase"
-          }
+          disabled={uploading}
+          title="Upload a .docx or .pdf file"
         >
           {uploading ? "Uploading…" : "Upload Document"}
         </Button>
@@ -715,8 +697,8 @@ export function WorkspaceShell() {
               )}
               {!templatesLoading && (templates ?? []).length === 0 && (
                 <p className="text-sm text-muted-foreground">
-                  No templates yet. Use "Make this as a template" on a document to
-                  add one.
+                  No templates yet. Upload documents while the Templates tab is
+                  open to add one.
                 </p>
               )}
               {!templatesLoading &&
@@ -1028,11 +1010,6 @@ export function WorkspaceShell() {
                         disabled:
                           deletingId !== null || renamingId !== null,
                         onClick: () => handleRename(file),
-                      },
-                      {
-                        label: "Make this as a template",
-                        disabled: deletingId !== null || renamingId !== null,
-                        onClick: () => handleMakeTemplate(file),
                       },
                       {
                         label:

@@ -11,8 +11,6 @@ import { extractAndStore } from "@/lib/extract";
  *        whole folder, recursively) keeping it in the same parent folder
  * POST   { folderId, action: "move", id, targetPath } — move an object (or a
  *        whole folder, recursively) to targetPath ("" = bucket root)
- * POST   { folderId, action: "makeTemplate", id } — copy a document into the
- *        "template" folder of the same bucket (folder created if missing)
  * POST   { folderId, action: "createFromTemplate", id, name, path } — copy a
  *        template file into a new document (optionally inside a subfolder path)
  * POST   multipart/form-data { file, folderId?, path? } — upload an existing
@@ -82,9 +80,10 @@ export async function GET(request: Request) {
       (file) =>
         !file.name.endsWith("/") &&
         file.name !== ".placeholder" &&
-        // The "template" folder (used by makeTemplate) is only for the
-        // templates UI, not the regular folder listing — hidden at the top
-        // level; a user-named folder can't collide unless literally "template".
+        // The "template" folder (filled via uploads on the Templates tab) is
+        // only for the templates UI, not the regular folder listing — hidden
+        // at the top level; a user-named folder can't collide unless
+        // literally "template".
         !(path === "" && file.name === TEMPLATE_FOLDER),
     )
       .map((file) => ({
@@ -126,7 +125,7 @@ export async function POST(request: Request) {
     name?: string;
     type?: "file" | "folder";
     path?: string;
-    action?: "move" | "makeTemplate" | "createFromTemplate" | "rename";
+    action?: "move" | "createFromTemplate" | "rename";
     id?: string;
     targetPath?: string;
   } | null;
@@ -141,10 +140,6 @@ export async function POST(request: Request) {
 
   if (body?.action === "move") {
     return handleMove(supabase, bucket, uid, rel, inUser, body);
-  }
-
-  if (body?.action === "makeTemplate") {
-    return handleMakeTemplate(supabase, bucket, uid, rel, inUser, body);
   }
 
   if (body?.action === "createFromTemplate") {
@@ -282,42 +277,6 @@ async function handleRename(
     .eq("source_path", oldRel);
 
   return NextResponse.json({ ok: true, id: target, name: safeName });
-}
-
-/**
- * Copy a document into the "template" folder of the user's own folder. The
- * folder is created (via its .placeholder marker) on first use; an existing
- * file of the same name there is overwritten with the latest content.
- */
-async function handleMakeTemplate(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  bucket: string,
-  uid: string,
-  rel: (p?: string | null) => string,
-  inUser: (p: string) => string,
-  body: { id?: string },
-) {
-  const sourcePath = inUser(rel(body.id));
-  if (!body.id?.trim()) {
-    return NextResponse.json({ error: "Missing id" }, { status: 400 });
-  }
-  const sourceName = sourcePath.split("/").pop() ?? sourcePath;
-  const targetPath = `${uid}/${TEMPLATE_FOLDER}/${sourceName}`;
-
-  try {
-    // Ensure the template folder exists (idempotent: upsert the marker).
-    await supabase.storage
-      .from(bucket)
-      .upload(`${uid}/${TEMPLATE_FOLDER}/.placeholder`, new Blob([]), { upsert: true });
-    await copyObject(supabase, bucket, sourcePath, targetPath);
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Copy to templates failed" },
-      { status: 500 },
-    );
-  }
-
-  return NextResponse.json({ ok: true, id: targetPath, name: sourceName });
 }
 
 /**
