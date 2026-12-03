@@ -165,7 +165,87 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     );
   }, []);
 
-  // Wrap the current text selection in a tagged inline content control so it
+  // Auto-detect template fields with the LLM: the API reads the document
+  // text and returns {tag, alias, placeholder} per field; here each
+  // placeholder occurrence is located with doc.find and wrapped as a tagged
+  // inline content control (same SDT the manual flow creates).
+  const [autoLabelBusy, setAutoLabelBusy] = useState(false);
+
+  async function handleAutoLabel() {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || autoLabelBusy) return;
+    setAutoLabelBusy(true);
+    setFieldNotice("Detecting fields with AI…");
+    try {
+      const res = await fetch("/api/templates/auto-label", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: docId }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        isTemplate?: boolean;
+        fields?: { tag: string; alias: string; placeholder: string }[];
+        skipped?: number;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setFieldNotice(data?.error ?? "Auto-detect failed.");
+        return;
+      }
+      const suggested = data?.fields ?? [];
+      if (suggested.length === 0) {
+        setFieldNotice(
+          data?.isTemplate === false
+            ? "No blanks/placeholders found — this doesn't look like a template."
+            : "No fields detected.",
+        );
+        return;
+      }
+
+      let applied = 0;
+      let notFound = 0;
+      for (const field of suggested) {
+        // query.match returns mutation-grade SelectionTargets per match
+        // (find's SDFindInput requires a `select` envelope and its items
+        // carry block addresses, not mutation targets).
+        const result = await doc.query.match({
+          select: { type: "text", pattern: field.placeholder, caseSensitive: true },
+          require: "all",
+        });
+        const matches: Array<Record<string, any>> = Array.isArray(result)
+          ? result
+          : (result?.items ?? []);
+        if (matches.length === 0) {
+          notFound += 1;
+          continue;
+        }
+        for (const match of matches) {
+          const target = match?.target ?? null;
+          if (!target) continue;
+          await doc.create.contentControl({
+            kind: "inline",
+            controlType: "text",
+            tag: field.tag,
+            alias: field.alias,
+            at: target,
+          });
+        }
+        applied += 1;
+      }
+      await refreshFields();
+      markDirty();
+      const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
+      if (notFound > 0) parts.push(`${notFound} not found in the document`);
+      setFieldNotice(parts.join(" · "));
+    } catch (err) {
+      setFieldNotice(
+        err instanceof Error ? err.message : "Auto-detect failed.",
+      );
+    } finally {
+      setAutoLabelBusy(false);
+    }
+  }
+
   // becomes a form-fillable template field (persisted as a Word SDT). The tag
   // comes from the picked company-profile field key.
   async function handleMakeField() {
@@ -765,6 +845,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               <>
             {isTemplate && (
             <div className="flex flex-col gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleAutoLabel()}
+                disabled={status !== "ready" || autoLabelBusy}
+                className="gap-1.5 rounded-full"
+                title="Let the AI find the blanks in this document and turn them into template fields"
+              >
+                <Sparkles className="size-3.5" />
+                {autoLabelBusy ? "Detecting…" : "Auto-detect fields"}
+              </Button>
               <Select
                 value={profileKey}
                 onValueChange={(value) => setProfileKey(value ?? "")}
