@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
 import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
@@ -11,7 +10,7 @@ import { CompanyInfoPanel } from "@/components/company-info-panel";
 import { FilePreviewPanel } from "@/components/file-preview-panel";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
-import { warmPreviews } from "@/lib/preview-cache";
+import { isPdf, warmPreviews } from "@/lib/preview-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -990,13 +989,28 @@ export function WorkspaceShell() {
                     event.dataTransfer.setData("text/plain", file.id);
                   }}
                 >
-                  <Link
-                    href={`/editor/x?source=supabase&path=${encodeURIComponent(file.id)}`}
-                    className="truncate hover:underline"
-                    title={`Open ${file.name} in editor`}
+                  <button
+                    type="button"
+                    className="truncate text-left hover:underline"
+                    title={
+                      isPdf(file)
+                        ? `Preview ${file.name}`
+                        : `Double-click to open ${file.name} in editor`
+                    }
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPreviewFile(file);
+                      setPanelTab("preview");
+                    }}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      router.push(
+                        `/editor/x?source=supabase&path=${encodeURIComponent(file.id)}`,
+                      );
+                    }}
                   >
                     {file.name}
-                  </Link>
+                  </button>
                   <span className="text-muted-foreground">{formatSize(file.size)}</span>
                   <span className="text-muted-foreground">
                     {formatDate(file.modifiedTime)}
@@ -1039,14 +1053,25 @@ export function WorkspaceShell() {
                     setPanelTab("preview");
                   }}
                 >
-                  <Link
-                    href={`/editor/x?source=supabase&template=1&path=${encodeURIComponent(file.id)}`}
-                    className="truncate hover:underline"
-                    title={`Open ${file.name} in editor`}
+                  <button
+                    type="button"
+                    className="truncate text-left hover:underline"
+                    title={`Double-click to open ${file.name} in editor`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPreviewFile(file);
+                      setPanelTab("preview");
+                    }}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      router.push(
+                        `/editor/x?source=supabase&template=1&path=${encodeURIComponent(file.id)}`,
+                      );
+                    }}
                   >
                     <span aria-hidden>⭐ </span>
                     {file.name}
-                  </Link>
+                  </button>
                   <span className="text-muted-foreground">{formatSize(file.size)}</span>
                   <span className="text-muted-foreground">
                     {formatDate(file.modifiedTime)}

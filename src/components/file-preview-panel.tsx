@@ -12,7 +12,7 @@ import type { DriveFile } from "@/lib/preview-types";
  * folder listing loads.
  */
 export function FilePreviewPanel({ file }: { file: DriveFile | null }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "rendering" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [pdfPages, setPdfPages] = useState<string[]>([]);
   const docxBufferRef = useRef<ArrayBuffer | null>(null);
@@ -33,15 +33,16 @@ export function FilePreviewPanel({ file }: { file: DriveFile | null }) {
       .then(async (data) => {
         if (cancelled) return;
         if (data.kind === "pdf") {
+          console.log("[preview] PDF ready, pages:", data.pages.length);
           setPdfPages(data.pages);
+          setStatus("ready");
         } else {
-          // docx-preview renders synchronously into the container once the
-          // (cached) bytes are here.
           docxBufferRef.current = data.buffer;
+          console.log("[preview] DOCX bytes cached:", data.buffer.byteLength);
+          // Mount the container for the render effect; it flips to ready.
+          setStatus("rendering");
           setDocxReady(true);
-          return;
         }
-        setStatus("ready");
       })
       .catch((err) => {
         if (cancelled) return;
@@ -55,29 +56,62 @@ export function FilePreviewPanel({ file }: { file: DriveFile | null }) {
   }, [file?.id, file?.modifiedTime]);
 
   // Render the DOCX (usually instantly, bytes are cached) once the container
-  // exists and the buffer is set.
+  // exists and the buffer is set. The container mounts in "rendering" state,
+  // and this effect flips status to "ready" when docx-preview finishes.
   useEffect(() => {
     if (!docxReady || !docxBufferRef.current || !docxContainerRef.current) return;
     let cancelled = false;
     const container = docxContainerRef.current;
     container.innerHTML = "";
-    void import("docx-preview").then((docx) =>
-      docx.renderAsync(
-        docxBufferRef.current!,
-        container,
-        undefined,
-        {
-          inWrapper: true,
-          ignoreWidth: false,
-          ignoreHeight: false,
-          breakPages: true,
-          renderHeaders: true,
-          renderFooters: true,
-        },
-      ),
-    ).then(() => {
-      if (!cancelled) setStatus("ready");
-    });
+    console.log("[preview] rendering DOCX, bytes:", docxBufferRef.current.byteLength);
+    void import("docx-preview")
+      .then((docx) =>
+        docx.renderAsync(
+          docxBufferRef.current!,
+          container,
+          undefined,
+          {
+            inWrapper: true,
+            ignoreWidth: false,
+            ignoreHeight: false,
+            breakPages: true,
+            renderHeaders: true,
+            renderFooters: true,
+          },
+        ),
+      )
+      .then(() => {
+        console.log("[preview] DOCX render done");
+        if (cancelled) return;
+        // docx-preview renders pages at their fixed Word width (21cm), which
+        // overflows the narrower side panel and clips. Scale each page down
+        // to fit the container (zoom keeps internal layout proportional).
+        const page = container.querySelector<HTMLElement>(
+          ".docx-wrapper > section.docx",
+        );
+        if (page && container.clientWidth > 0) {
+          const scale = Math.min(
+            1,
+            (container.clientWidth - 24) / page.offsetWidth,
+          );
+          if (scale < 1) {
+            container
+              .querySelectorAll<HTMLElement>(".docx-wrapper > section.docx")
+              .forEach((section) => {
+                section.style.zoom = String(scale);
+              });
+            console.log("[preview] DOCX scaled to", scale.toFixed(2));
+          }
+        }
+        if (!cancelled) setStatus("ready");
+      })
+      .catch((err) => {
+        console.error("[preview] DOCX render failed:", err);
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to render DOCX");
+          setStatus("error");
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -117,11 +151,14 @@ export function FilePreviewPanel({ file }: { file: DriveFile | null }) {
           ))}
         </div>
       )}
-      {status === "ready" && pdfPages.length === 0 && (
+      {(status === "rendering" || (status === "ready" && pdfPages.length === 0)) && (
         <div
           ref={docxContainerRef}
-          className="docx-preview-canvas min-h-0 flex-1 overflow-y-auto rounded-md border bg-muted/50"
+          className="docx-preview-canvas flex min-h-0 flex-1 justify-center overflow-y-auto rounded-md border bg-muted/50 py-4 [&_.docx-wrapper]:bg-transparent"
         />
+      )}
+      {status === "rendering" && (
+        <p className="text-sm text-muted-foreground">Rendering document…</p>
       )}
     </div>
   );
