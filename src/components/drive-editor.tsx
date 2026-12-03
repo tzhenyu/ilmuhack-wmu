@@ -321,42 +321,32 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [docId, source]);
 
-  // Custom fields live in the DB per (user, company folder); fetch whenever
-  // the company context changes.
-  const loadCustomFields = useCallback(async (companyName: string) => {
-    setCustomFieldsLoading(true);
-    setCustomNotice(null);
-    try {
-      const res = await fetch(
-        `/api/custom-fields?company=${encodeURIComponent(companyName)}`,
-      );
-      if (!res.ok) return;
-      const data = (await res.json()) as { fields?: CustomField[] };
-      setCustomFields(data.fields ?? []);
-    } catch {
-      // Optional data; ignore fetch failures.
-    } finally {
-      setCustomFieldsLoading(false);
-    }
-  }, []);
-
+  // Custom fields are global per user; fetch them once.
   useEffect(() => {
-    if (source !== "supabase" || !company) {
-      setCustomFields([]);
-      return;
-    }
-    void loadCustomFields(company);
-  }, [company, source, loadCustomFields]);
+    setCustomFieldsLoading(true);
+    void (async () => {
+      try {
+        const res = await fetch("/api/custom-fields");
+        if (!res.ok) return;
+        const data = (await res.json()) as { fields?: CustomField[] };
+        setCustomFields(data.fields ?? []);
+      } catch {
+        // Optional data; ignore fetch failures.
+      } finally {
+        setCustomFieldsLoading(false);
+      }
+    })();
+  }, []);
 
   async function handleAddCustomField() {
     const label = newCustomLabel.trim();
-    if (!company || !label) return;
+    if (!label) return;
     setCustomNotice(null);
     try {
       const res = await fetch("/api/custom-fields", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ company, label, value: newCustomValue }),
+        body: JSON.stringify({ label, value: newCustomValue }),
       });
       const data = (await res.json().catch(() => null)) as {
         field?: CustomField;
@@ -895,7 +885,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                     size="sm"
                     variant="outline"
                     onClick={() => void handleAddCustomField()}
-                    disabled={!company || !newCustomLabel.trim()}
+                    disabled={!newCustomLabel.trim()}
                     className="rounded-full"
                   >
                     Add field
@@ -965,9 +955,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    {company
-                      ? "No custom fields yet. Add one above — it's saved to the database and separate from the automatic profile fields."
-                      : "Custom fields are tied to the company folder; open a document inside a company folder to use them."}
+                    No custom fields yet. Add one above — it's saved to the
+                    database and available in any document.
                   </p>
                 )}
               </div>

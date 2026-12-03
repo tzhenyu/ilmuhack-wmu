@@ -1,21 +1,20 @@
--- User-defined (manual) profile fields, kept apart from the LLM-extracted
--- company_profiles columns. One row per (user, company folder, label).
+-- User-defined (manual) fields, kept apart from the LLM-extracted
+-- company_profiles columns. One row per (user, label) — global per user,
+-- available in any document.
 -- The editor's template-fields sidebar lists these as fillable fields.
 
 create table if not exists public.custom_profile_fields (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  -- Bare company folder name (matches company_profiles.folder_name usage).
-  company text not null,
   label text not null,
   value text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
--- Same label can't repeat for one company per user.
+-- Same label can't repeat per user.
 create unique index if not exists custom_profile_fields_unique_label
-  on public.custom_profile_fields (user_id, company, lower(label));
+  on public.custom_profile_fields (user_id, lower(label));
 
 alter table public.custom_profile_fields enable row level security;
 
