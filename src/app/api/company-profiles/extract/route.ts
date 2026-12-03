@@ -68,20 +68,26 @@ const extractionSchema = z.object({
   company_name: fact(z.string()),
   former_name: fact(z.string()),
   name_change_date: fact(z.string()),
-  registration_no: fact(z.string()),
+  old_company_reg_no: fact(z.string()),
+  new_company_reg_no: fact(z.string()),
   incorporation_date: fact(z.string()),
   company_type: fact(z.string()),
   status: fact(z.string()),
   registered_address: fact(z.string()),
   business_address: fact(z.string()),
-  postcode: fact(z.string()),
   place_of_incorporation: fact(z.string()),
-  business_activities: fact(z.array(z.string())),
   issued_capital_cash: fact(z.number()),
   issued_capital_non_cash: fact(z.number()),
   gst_no: fact(z.string()),
   date_of_annual_return: fact(z.string()),
   shares_fully_paid: fact(z.number()),
+  business_nature: z.array(
+    z.object({
+      no: z.string().nullable(),
+      description: z.string(),
+      source: z.string().nullable(),
+    }),
+  ),
   officers: z.array(
     z.object({
       name: z.string(),
@@ -138,7 +144,11 @@ name/path given in the input header (copy it verbatim) and value is null when th
 document does not state that fact.
 Types: *_date fields must be a real calendar date formatted YYYY-MM-DD (convert
 DD-MM-YYYY); issued_capital_* must be a plain number (no currency symbols or text);
-business_activities is the list of stated business activities.
+old_company_reg_no / new_company_reg_no are the old and current company
+registration numbers as stated on the document (use whichever the document
+gives; null when not stated).
+business_nature is the list of stated business activities — one entry per
+activity, with its code/number in "no" and the description in "description".
 gst_no is the GST / tax registration number stated on the document (return
 null for "NIL" — do not return the string "NIL" as a value).
 date_of_annual_return is the date the annual return was made/lodged (only
@@ -334,6 +344,7 @@ async function extractForCompany(
         key === "shareholders" ||
         key === "auditors" ||
         key === "beneficial_owners" ||
+        key === "business_nature" ||
         key === "is_profile_document"
       ) {
         continue;
@@ -376,11 +387,17 @@ async function extractForCompany(
         })),
       ];
     }
-    if (!regNo && object.registration_no.value) regNo = object.registration_no.value;
+    if (object.business_nature?.length) {
+      profile.business_nature = [
+        ...((profile.business_nature as never[]) ?? []),
+        ...object.business_nature.map((n) => ({ ...n, source: n.source ?? doc.path })),
+      ];
+    }
+    if (!regNo && object.new_company_reg_no.value) regNo = object.new_company_reg_no.value;
     processed.push(doc.path);
   }
 
-  if (regNo) profile.registration_no = regNo;
+  if (regNo) profile.new_company_reg_no = regNo;
   if (!profile.company_name) {
     // No document stated the name — fall back to the folder name.
     profile.company_name = company;
@@ -396,7 +413,7 @@ async function extractForCompany(
     const { data } = await supabase
       .from("company_profiles")
       .select("id")
-      .eq("registration_no", regNo)
+      .eq("new_company_reg_no", regNo)
       .limit(1);
     existing = data?.[0] ?? null;
   }

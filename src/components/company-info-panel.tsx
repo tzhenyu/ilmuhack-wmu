@@ -42,16 +42,23 @@ type BeneficialOwnersRow = {
   source: string | null;
 };
 
+type BusinessNatureRow = {
+  no: string | null;
+  description: string;
+  source: string | null;
+};
+
 type Profile = {
   company_name: string;
-  registration_no: string | null;
+  old_company_reg_no: string | null;
+  new_company_reg_no: string | null;
   former_name: string | null;
   incorporation_date: string | null;
   company_type: string | null;
   status: string | null;
   registered_address: string | null;
   business_address: string | null;
-  business_activities: string[] | null;
+  business_nature: BusinessNatureRow[] | null;
   issued_capital_cash: number | null;
   issued_capital_non_cash: number | null;
   gst_no: string | null;
@@ -89,6 +96,27 @@ function fileName(path: string | null) {
   return parts[parts.length - 1];
 }
 
+// The address columns are jsonb ({address, post_code, town, state[, phone_no,
+// email]}) — render them as multi-line text instead of "[object Object]".
+function AddressValue({ profile, label }: { profile: Profile; label: string }) {
+  const key = label === "Registered Address" ? "registered_address" : "business_address";
+  const addr = profile[key] as Record<string, unknown> | string | null;
+  if (addr == null) return <span className="text-muted-foreground">—</span>;
+  if (typeof addr === "string") return <>{addr}</>;
+  const lines = [
+    addr.address,
+    addr.post_code,
+    addr.town,
+    addr.state,
+    addr.phone_no ? `Tel: ${addr.phone_no}` : null,
+    addr.email,
+  ].filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  if (lines.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="whitespace-pre-line">{lines.join("\n")}</span>
+  );
+}
+
 export function CompanyInfoPanel({ company }: { company: string | null }) {
   const [showSources, setShowSources] = useState(false);
   // SWR caches per company, so revisiting a folder renders instantly; the
@@ -115,14 +143,14 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
   const rows: Fact[] = profile
     ? [
         fact(profile, "company_name", "Name"),
-        fact(profile, "registration_no", "Registration No."),
+        fact(profile, "new_company_reg_no", "Registration No."),
+        fact(profile, "old_company_reg_no", "Old Registration No."),
         fact(profile, "former_name", "Former Name"),
         fact(profile, "incorporation_date", "Date of Incorporation"),
         fact(profile, "company_type", "Type"),
         fact(profile, "status", "Status"),
         fact(profile, "registered_address", "Registered Address"),
         fact(profile, "business_address", "Business Address"),
-        fact(profile, "business_activities", "Business Activities"),
         fact(profile, "issued_capital_cash", "Issued Capital (Cash, RM)"),
         fact(profile, "issued_capital_non_cash", "Issued Capital (Non-Cash, RM)"),
         fact(profile, "gst_no", "GST No."),
@@ -164,13 +192,9 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
                       {row.label}
                     </td>
                     <td className="py-1">
-                      {Array.isArray(profile.business_activities) &&
-                      row.label === "Business Activities" ? (
-                        <ol className="list-decimal pl-4">
-                          {profile.business_activities.map((a, i) => (
-                            <li key={i}>{a}</li>
-                          ))}
-                        </ol>
+                      {row.label === "Registered Address" ||
+                      row.label === "Business Address" ? (
+                        <AddressValue profile={profile} label={row.label} />
                       ) : (
                         row.value ?? <span className="text-muted-foreground">—</span>
                       )}
@@ -184,6 +208,32 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
                 ))}
               </tbody>
             </table>
+            {(profile.business_nature?.length ?? 0) > 0 && (
+              <>
+                <h3 className="mt-2 text-xs font-semibold">Business Nature</h3>
+                <table className="mt-1 w-full text-xs">
+                  <tbody>
+                    {profile.business_nature!.map((n, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="py-1 pr-2">
+                          {n.description}
+                          {n.no && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              {n.no}
+                            </span>
+                          )}
+                          {showSources && n.source && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              from {fileName(n.source)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
             {(profile.officers?.length ?? 0) > 0 && (
               <>
                 <h3 className="mt-2 text-xs font-semibold">Directors &amp; Officers</h3>

@@ -35,6 +35,21 @@ type TemplateField = {
 
 type CompanyProfile = Record<string, string | null>;
 
+// jsonb columns (registered_address, business_address) arrive as objects;
+// flatten them to a single-line string so template fills don't paste
+// "[object Object]".
+function profileValue(profile: CompanyProfile | null, key: string): string | null {
+  const v = profile?.[key];
+  if (v == null) return null;
+  if (typeof v === "string") return v;
+  if (typeof v === "object") {
+    return Object.values(v)
+      .filter((x): x is string => typeof x === "string" && x.trim() !== "")
+      .join(", ");
+  }
+  return String(v);
+}
+
 type CustomField = {
   id: string;
   label: string;
@@ -46,15 +61,14 @@ const PROFILE_KEYS = [
   "company_name",
   "former_name",
   "name_change_date",
-  "registration_no",
+  "new_company_reg_no",
+  "old_company_reg_no",
   "incorporation_date",
   "company_type",
   "status",
   "registered_address",
   "business_address",
-  "postcode",
   "place_of_incorporation",
-  "business_activities",
   "issued_capital_cash",
   "issued_capital_non_cash",
 ] as const;
@@ -926,18 +940,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         }
                       }}
                     />
-                    {profile?.[field.tag] ? (
+                    {profileValue(profile, field.tag) ? (
                       <button
                         type="button"
                         className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
                         title="Fill with the value extracted from this company's files"
                         disabled={status !== "ready" || fieldBusy}
                         onClick={() =>
-                          void handleFillField(field.tag, profile[field.tag] ?? "")
+                          void handleFillField(field.tag, profileValue(profile, field.tag) ?? "")
                         }
                       >
                         <Sparkles className="size-3 shrink-0" />
-                        <span className="truncate">{profile[field.tag]}</span>
+                        <span className="truncate">{profileValue(profile, field.tag)}</span>
                       </button>
                     ) : null}
                   </div>

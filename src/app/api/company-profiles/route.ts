@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!rawCompany) {
     const { data, error } = await supabase
       .from("company_profiles")
-      .select("id, folder_name, company_name, registration_no")
+      .select("id, folder_name, company_name, new_company_reg_no")
       .order("company_name", { ascending: true });
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       [
         `folder_name.eq.${company}`,
         `company_name.eq.${company}`,
-        `registration_no.eq.${company}`,
+        `new_company_reg_no.eq.${company}`,
       ].join(","),
     )
     .order("updated_at", { ascending: false })
