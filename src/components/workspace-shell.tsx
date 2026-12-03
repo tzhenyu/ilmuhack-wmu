@@ -94,6 +94,8 @@ export function WorkspaceShell() {
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // Row pending deletion confirmation; the dialog opens instead of deleting directly.
+  const [deleteTarget, setDeleteTarget] = useState<DriveFile | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   // "New from Template" dialog state.
@@ -117,6 +119,8 @@ export function WorkspaceShell() {
   const [panelTab, setPanelTab] = useState<"info" | "changes" | "chat" | "preview">("info");
   // File shown in the Preview tab; set by clicking a file row.
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
+  // Id of the row last clicked, for a subtle selected highlight.
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Drive import requires a Google-linked identity (Drive scope is granted
   // only through Google OAuth), so detect it once on mount.
@@ -177,6 +181,7 @@ export function WorkspaceShell() {
     setLastFolderKey(activeFolder.key);
     setSubfolder(null);
     setFolderPath([]);
+    setSelectedFileId(null);
   }, [activeFolder.key, lastFolderKey]);
 
   // Right-panel resize: dragging the divider sets the width from the pointer
@@ -419,6 +424,7 @@ export function WorkspaceShell() {
 
   async function handleDelete(file: DriveFile) {
     if (deletingId) return;
+    setDeleteTarget(null);
     setDeletingId(file.id);
     setMutationError(null);
     try {
@@ -664,6 +670,51 @@ export function WorkspaceShell() {
           Templates
         </button>
       </aside>
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && deletingId === null) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-lg border bg-card shadow-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm delete"
+          >
+            <div className="border-b px-4 py-3 text-sm font-semibold">
+              Delete {deleteTarget.isFolder ? "folder" : "file"}
+            </div>
+            <div className="px-4 py-3 text-sm">
+              Delete <span className="font-medium">{deleteTarget.name}</span>
+              {deleteTarget.isFolder
+                ? " and everything inside it? This cannot be undone."
+                : "? This cannot be undone."}
+            </div>
+            <div className="flex justify-end gap-2 px-4 pb-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingId !== null}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => handleDelete(deleteTarget)}
+                disabled={deletingId !== null}
+              >
+                {deletingId === deleteTarget.id ? "Deleting…" : "Delete"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       {templateDialogOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -895,9 +946,14 @@ export function WorkspaceShell() {
               file.isFolder && activeFolder.editable ? (
                 <div
                   key={file.id}
-                  className={`group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50 ${
-                    dropTargetId === file.id ? "bg-primary/10 ring-1 ring-inset ring-primary/40" : ""
+                  className={`group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm ${
+                    dropTargetId === file.id
+                      ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                      : selectedFileId === file.id
+                        ? "bg-primary/10 hover:bg-primary/20"
+                        : "hover:bg-muted/50"
                   }`}
+                  onClick={() => setSelectedFileId(file.id)}
                   onDragOver={(event) => {
                     event.preventDefault();
                     event.dataTransfer.dropEffect = "move";
@@ -918,8 +974,8 @@ export function WorkspaceShell() {
                   <button
                     type="button"
                     className="flex items-center gap-1 truncate text-left hover:underline"
-                    title={`Open folder ${file.name}`}
-                    onClick={() => {
+                    title={`Double-click to open folder ${file.name}`}
+                    onDoubleClick={() => {
                       const next = [
                         ...folderPath,
                         ...(subfolder ? [subfolder] : []),
@@ -928,6 +984,7 @@ export function WorkspaceShell() {
                       // Drive navigates by folder id; Supabase by path
                       // (the list API prefixes the path onto child ids).
                       setSubfolder({ id: file.id, name: file.name });
+                      setSelectedFileId(null);
                     }}
                   >
                     <span aria-hidden>📁 </span>
@@ -952,7 +1009,7 @@ export function WorkspaceShell() {
                         label: "Delete",
                         disabled:
                           deletingId !== null || renamingId !== null,
-                        onClick: () => handleDelete(file),
+                        onClick: () => setDeleteTarget(file),
                       },
                     ]}
                   />
@@ -960,9 +1017,14 @@ export function WorkspaceShell() {
               ) : activeFolder.editable ? (
                 <div
                   key={file.id}
-                  className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                  className={`group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm ${
+                    selectedFileId === file.id
+                      ? "bg-primary/10 hover:bg-primary/20"
+                      : "hover:bg-muted/50"
+                  }`}
                   draggable
                   onClick={() => {
+                    setSelectedFileId(file.id);
                     setPreviewFile(file);
                     setPanelTab("preview");
                   }}
@@ -981,6 +1043,7 @@ export function WorkspaceShell() {
                     }
                     onClick={(event) => {
                       event.stopPropagation();
+                      setSelectedFileId(file.id);
                       setPreviewFile(file);
                       setPanelTab("preview");
                     }}
@@ -1016,7 +1079,7 @@ export function WorkspaceShell() {
                           deletingId === file.id ? "Deleting…" : "Delete",
                         disabled:
                           deletingId !== null || renamingId !== null,
-                        onClick: () => handleDelete(file),
+                        onClick: () => setDeleteTarget(file),
                       },
                     ]}
                   />
@@ -1024,8 +1087,13 @@ export function WorkspaceShell() {
               ) : activeFolder.key === "templates" ? (
                 <div
                   key={file.id}
-                  className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                  className={`grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm ${
+                    selectedFileId === file.id
+                      ? "bg-primary/10 hover:bg-primary/20"
+                      : "hover:bg-muted/50"
+                  }`}
                   onClick={() => {
+                    setSelectedFileId(file.id);
                     setPreviewFile(file);
                     setPanelTab("preview");
                   }}
@@ -1036,6 +1104,7 @@ export function WorkspaceShell() {
                     title={`Double-click to open ${file.name} in editor`}
                     onClick={(event) => {
                       event.stopPropagation();
+                      setSelectedFileId(file.id);
                       setPreviewFile(file);
                       setPanelTab("preview");
                     }}
@@ -1070,7 +1139,7 @@ export function WorkspaceShell() {
                       {
                         label: deletingId === file.id ? "Deleting…" : "Delete",
                         disabled: deletingId !== null || renamingId !== null,
-                        onClick: () => handleDelete(file),
+                        onClick: () => setDeleteTarget(file),
                       },
                     ]}
                   />
