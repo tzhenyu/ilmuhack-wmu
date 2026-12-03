@@ -78,7 +78,10 @@ export function WorkspaceShell() {
   // come from SWR separately.
   const [mutationError, setMutationError] = useState<string | null>(null);
   // Width of the right info panel, resizable by dragging its left edge.
-  const [panelWidth, setPanelWidth] = useState(320);
+  // Defaults to a 60:40 split with the file area.
+  const [panelWidth, setPanelWidth] = useState(() =>
+    typeof window === "undefined" ? 320 : Math.round(window.innerWidth * 0.4),
+  );
   const panelResizing = useRef(false);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
