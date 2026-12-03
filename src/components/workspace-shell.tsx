@@ -426,6 +426,28 @@ export function WorkspaceShell() {
     }
   }
 
+  async function handleDownload(file: DriveFile) {
+    if (activeFolder.key !== "supabase") return;
+    setMutationError(null);
+    try {
+      // Same endpoint the editor uses to read bytes; ?path= avoids the
+      // Next.js %2F dynamic-segment mangling for uid-prefixed paths.
+      const res = await fetch(
+        `/api/supabase-files/x?path=${encodeURIComponent(file.id)}`,
+      );
+      if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : "Failed to download document");
+    }
+  }
+
   async function handleRename(file: DriveFile) {
     if (renamingId) return;
     const name = window.prompt("Rename to", file.name);
@@ -941,6 +963,11 @@ export function WorkspaceShell() {
                     onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
                     options={[
                       {
+                        label: "Download",
+                        disabled: deletingId !== null || renamingId !== null,
+                        onClick: () => handleDownload(file),
+                      },
+                      {
                         label: "Rename",
                         disabled:
                           deletingId !== null || renamingId !== null,
@@ -981,6 +1008,11 @@ export function WorkspaceShell() {
                   <ThreeDotMenu
                     onBusyChange={(busy) => setDeletingId(busy ? file.id : null)}
                     options={[
+                      {
+                        label: "Download",
+                        disabled: deletingId !== null || renamingId !== null,
+                        onClick: () => handleDownload(file),
+                      },
                       {
                         label: "Rename",
                         disabled:
