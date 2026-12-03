@@ -467,7 +467,11 @@ async function extractForCompany(
     .from("doc_contents")
     .select("bucket, path, content, content_html, status, updated_at")
     .eq("company", company)
-    .eq("status", "ready");
+    .eq("status", "ready")
+    // Newest first so first-writer-wins (mergeFact) keeps the LATEST
+    // document's value per field — a Section 46 address change beats the
+    // Section 14 incorporation address.
+    .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
 
   // company_name starts null so the extracted name (from the file) wins;
