@@ -15,10 +15,8 @@ export async function GET(request: Request) {
   }
 
   const rawCompany = new URL(request.url).searchParams.get("company");
-  // Profiles change only on explicit extraction — safe to cache a bit longer.
-  const cacheHeaders = {
-    "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
-  };
+  // No HTTP cache headers: SWR already caches in memory, and an HTTP-cached
+  // response would make post-extraction revalidation return stale data.
   if (!rawCompany) {
     const { data, error } = await supabase
       .from("company_profiles")
@@ -27,7 +25,7 @@ export async function GET(request: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ companies: data ?? [] }, { headers: cacheHeaders });
+    return NextResponse.json({ companies: data ?? [] });
   }
 
   // Strip the user-folder prefix if the client passed the folder id echoed
@@ -54,5 +52,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ profile: data?.[0] ?? null }, { headers: cacheHeaders });
+  return NextResponse.json({ profile: data?.[0] ?? null });
 }
