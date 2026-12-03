@@ -77,11 +77,9 @@ export function WorkspaceShell() {
   // Errors from mutations (create/rename/delete/upload/…) — listing errors
   // come from SWR separately.
   const [mutationError, setMutationError] = useState<string | null>(null);
-  // Width of the right info panel, resizable by dragging its left edge.
-  // Defaults to a 60:40 split with the file area.
-  const [panelWidth, setPanelWidth] = useState(() =>
-    typeof window === "undefined" ? 320 : Math.round(window.innerWidth * 0.4),
-  );
+  // Width of the right info panel as a percentage of the window, resizable
+  // by dragging its left edge. Defaults to a 60:40 split with the file area.
+  const [panelWidth, setPanelWidth] = useState(40);
   const panelResizing = useRef(false);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
@@ -181,7 +179,7 @@ export function WorkspaceShell() {
     function handleMove(event: MouseEvent) {
       if (!panelResizing.current) return;
       setPanelWidth(
-        Math.min(Math.max(window.innerWidth - event.clientX, 240), 720),
+        Math.min(Math.max(((window.innerWidth - event.clientX) / window.innerWidth) * 100, 15), 70),
       );
     }
     function handleUp() {
@@ -1071,7 +1069,7 @@ export function WorkspaceShell() {
       />
       <aside
         className="hidden shrink-0 flex-col border-l p-3 xl:flex"
-        style={{ width: panelWidth }}
+        style={{ width: `${panelWidth}%` }}
       >
         <div className="mb-3 flex gap-1 rounded-lg border p-1">
           {(["info", "changes", "chat"] as const).map((tab) => (
