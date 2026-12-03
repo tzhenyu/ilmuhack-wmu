@@ -77,6 +77,9 @@ export function WorkspaceShell() {
   // Errors from mutations (create/rename/delete/upload/…) — listing errors
   // come from SWR separately.
   const [mutationError, setMutationError] = useState<string | null>(null);
+  // Width of the right info panel, resizable by dragging its left edge.
+  const [panelWidth, setPanelWidth] = useState(320);
+  const panelResizing = useRef(false);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
   // Current subfolder (per tab) and ancestor stack for "back" navigation.
@@ -168,6 +171,28 @@ export function WorkspaceShell() {
     setSubfolder(null);
     setFolderPath([]);
   }, [activeFolder.key, lastFolderKey]);
+
+  // Right-panel resize: dragging the divider sets the width from the pointer
+  // position relative to the window's right edge, clamped to sane bounds.
+  useEffect(() => {
+    function handleMove(event: MouseEvent) {
+      if (!panelResizing.current) return;
+      setPanelWidth(
+        Math.min(Math.max(window.innerWidth - event.clientX, 240), 720),
+      );
+    }
+    function handleUp() {
+      panelResizing.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+    };
+  }, []);
 
   async function handleCreate(type: "file" | "folder") {
     if (creating) return;
@@ -1032,7 +1057,19 @@ export function WorkspaceShell() {
           </div>
         </div>
       </main>
-      <aside className="hidden w-80 shrink-0 flex-col border-l p-3 xl:flex">
+      <div
+        className="hidden w-1 shrink-0 cursor-col-resize bg-border hover:bg-primary/40 xl:block"
+        title="Drag to resize"
+        onMouseDown={() => {
+          panelResizing.current = true;
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+        }}
+      />
+      <aside
+        className="hidden shrink-0 flex-col border-l p-3 xl:flex"
+        style={{ width: panelWidth }}
+      >
         <div className="mb-3 flex gap-1 rounded-lg border p-1">
           {(["info", "changes", "chat"] as const).map((tab) => (
             <button
