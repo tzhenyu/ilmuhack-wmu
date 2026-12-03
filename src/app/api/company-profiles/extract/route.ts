@@ -64,105 +64,226 @@ const extractionSchema = z.object({
   // Relevance gate: true only when the document actually states company
   // profile facts (e.g. an SSM company profile, annual return, profile sheet).
   // Everything else (contracts, letters, receipts…) is noise — skip it.
-  is_profile_document: z.boolean(),
-  company_name: fact(z.string()),
-  former_name: fact(z.string()),
-  name_change_date: fact(z.string()),
-  old_company_reg_no: fact(z.string()),
-  new_company_reg_no: fact(z.string()),
-  incorporation_date: fact(z.string()),
-  company_type: fact(z.string()),
-  status: fact(z.string()),
-  registered_address: fact(z.string()),
-  business_address: fact(z.string()),
-  place_of_incorporation: fact(z.string()),
-  issued_capital_cash: fact(z.number()),
-  issued_capital_non_cash: fact(z.number()),
-  gst_no: fact(z.string()),
-  date_of_annual_return: fact(z.string()),
-  shares_fully_paid: fact(z.number()),
-  business_nature: z.array(
-    z.object({
-      no: z.string().nullable(),
-      description: z.string(),
-      source: z.string().nullable(),
-    }),
+  is_profile_document: z
+    .boolean()
+    .describe(
+      "True only if the document is ABOUT the company itself (any SSM/registry filing, certificate, notice, extract, profile sheet) — even if it states only one or two facts. Contracts, letters, invoices and unrelated documents are noise: set false and leave everything else null/empty.",
+    ),
+  company_name: fact(
+    z
+      .string()
+      .describe(
+        "Current full registered company name as printed on the document, verbatim (no abbreviations added).",
+      ),
   ),
-  officers: z.array(
-    z.object({
-      name: z.string(),
-      ic_no: z.string().nullable(),
-      position: z.string().nullable(),
-      appointed_date: z.string().nullable(),
-      source: z.string().nullable(),
-    }),
+  former_name: fact(
+    z
+      .string()
+      .describe(
+        "The company's previous/former name ONLY if the document itself mentions a name change — not a name that merely appears in passing.",
+      ),
   ),
-  shareholders: z.array(
-    z.object({
-      name: z.string(),
-      id_no: z.string().nullable(),
-      shares: z.number().nullable(),
-      source: z.string().nullable(),
-    }),
+  name_change_date: fact(
+    z
+      .string()
+      .describe("The date the name change took effect, converted to YYYY-MM-DD. Null if not stated."),
   ),
-  auditors: z.array(
-    z.object({
-      firm_no: z.string().nullable(),
-      name: z.string(),
-      address: z.string().nullable(),
-      source: z.string().nullable(),
-    }),
+  old_company_reg_no: fact(
+    z
+      .string()
+      .describe(
+        "The company's OLD/previous registration number, only if the document distinguishes it from the current one.",
+      ),
   ),
+  new_company_reg_no: fact(
+    z
+      .string()
+      .describe(
+        "The company's CURRENT registration number exactly as printed (the old number goes in old_company_reg_no, never here).",
+      ),
+  ),
+  incorporation_date: fact(
+    z
+      .string()
+      .describe(
+        "The date the company was incorporated/registered, converted to YYYY-MM-DD. Not the annual return date or any other date.",
+      ),
+  ),
+  company_type: fact(
+    z
+      .string()
+      .describe(
+        'Legal entity type as stated, e.g. "Private Company Limited by Shares", "Sdn. Bhd.". Do not infer from the name suffix alone.',
+      ),
+  ),
+  status: fact(
+    z
+      .string()
+      .describe(
+        'The company\'s registration status as stated, e.g. "Active", "Struck Off", "Wound Up". Copy the printed status verbatim.',
+      ),
+  ),
+  registered_address: fact(
+    z
+      .string()
+      .describe(
+        "The REGISTERED office address (the one registered with the registrar). Not the business/operating address, not an auditor's or officer's address.",
+      ),
+  ),
+  business_address: fact(
+    z
+      .string()
+      .describe(
+        "The principal/BUSINESS (operating) address. Only when the document distinguishes it from the registered address; otherwise null.",
+      ),
+  ),
+  place_of_incorporation: fact(
+    z
+      .string()
+      .describe(
+        "Country/place where the company was incorporated (e.g. Malaysia). Null for local documents that don't state it.",
+      ),
+  ),
+  issued_capital_cash: fact(
+    z
+      .number()
+      .describe(
+        "Issued capital paid in CASH as a plain number, no currency symbols or commas. From annual returns / capital statements only.",
+      ),
+  ),
+  issued_capital_non_cash: fact(
+    z
+      .number()
+      .describe(
+        "Issued capital paid other than in cash as a plain number. Null unless the document shows a non-cash component separately.",
+      ),
+  ),
+  gst_no: fact(
+    z
+      .string()
+      .describe(
+        'GST / tax registration number as printed. If the field shows "NIL" or "-", return null — never the literal string "NIL".',
+      ),
+  ),
+  date_of_annual_return: fact(
+    z
+      .string()
+      .describe(
+        "The date the ANNUAL RETURN was made/lodged, converted to YYYY-MM-DD. Only annual returns state this; null on every other document type.",
+      ),
+  ),
+  shares_fully_paid: fact(
+    z
+      .number()
+      .describe(
+        "Number of shares issued as fully paid (annual return Section B) as a plain number. Not the total capital amount.",
+      ),
+  ),
+  business_nature: z
+    .array(
+      z.object({
+        no: z.string().nullable().describe("Activity code/number (e.g. MSIC code), null if none."),
+        description: z.string().describe("The business activity description verbatim."),
+        source: z.string().nullable(),
+      }),
+    )
+    .describe(
+      "The list of stated business activities — one entry per activity. Empty if the document lists none.",
+    ),
+  officers: z
+    .array(
+      z.object({
+        name: z.string().describe("Full name of the officer (director, secretary, manager) verbatim."),
+        ic_no: z
+          .string()
+          .nullable()
+          .describe("NRIC/IC or passport number of THIS officer. Never put an auditor's or another party's ID here."),
+        position: z.string().nullable().describe('Post held, e.g. "Director", "Company Secretary".'),
+        appointed_date: z
+          .string()
+          .nullable()
+          .describe("Date this officer was appointed, converted to YYYY-MM-DD, null if not stated."),
+        source: z.string().nullable(),
+      }),
+    )
+    .describe(
+      "Directors, company secretaries and other officers stated on the document — one entry per person. Auditors are NOT officers; put audit firms in auditors.",
+    ),
+  shareholders: z
+    .array(
+      z.object({
+        name: z.string().describe("Shareholder's full name verbatim."),
+        id_no: z.string().nullable().describe("NRIC/IC or company registration number of THIS shareholder."),
+        shares: z
+          .number()
+          .nullable()
+          .describe("Number of shares held by THIS shareholder as a plain number (no commas). Not the total."),
+        source: z.string().nullable(),
+      }),
+    )
+    .describe(
+      "Persons or corporate entities holding shares per the document's shareholding table — one entry per holder, matching each name to its own row.",
+    ),
+  auditors: z
+    .array(
+      z.object({
+        firm_no: z.string().nullable().describe("Audit firm's registration number, null if not stated."),
+        name: z.string().describe("Audit firm's name verbatim."),
+        address: z.string().nullable().describe("Audit firm's address, null if not stated."),
+        source: z.string().nullable(),
+      }),
+    )
+    .describe(
+      "Audit firm(s) for the current financial year (annual return Section D) — one entry per firm. Never also list them in officers.",
+    ),
   // BO annexure of an annual return: legal owner == BO when the natural
   // person holds shares directly.
-  beneficial_owners: z.array(
-    z.object({
-      name: z.string(),
-      nric: z.string().nullable(),
-      nationality: z.string().nullable(),
-      dob: z.string().nullable(),
-      address: z.string().nullable(),
-      position: z.string().nullable(),
-      ownership_pct: z.number().nullable(),
-      type: z.string().nullable(),
-      criteria: z.string().nullable(),
-      date_became_bo: z.string().nullable(),
-      source: z.string().nullable(),
-    }),
-  ),
+  beneficial_owners: z
+    .array(
+      z.object({
+        name: z.string().describe("Beneficial owner's full name verbatim."),
+        nric: z.string().nullable().describe("NRIC/IC or passport number of THIS beneficial owner."),
+        nationality: z.string().nullable().describe("Nationality as stated."),
+        dob: z.string().nullable().describe("Date of birth, converted to YYYY-MM-DD."),
+        address: z.string().nullable().describe("Beneficial owner's residential address."),
+        position: z.string().nullable().describe("Position in the company, if stated."),
+        ownership_pct: z
+          .number()
+          .nullable()
+          .describe("Ownership percentage as a plain number (25 not 0.25, no % sign)."),
+        type: z.string().nullable().describe("Type of ownership/interest as stated."),
+        criteria: z
+          .string()
+          .nullable()
+          .describe('BO criteria letters exactly as given, e.g. "A & B". Null for "NIL".'),
+        date_became_bo: z
+          .string()
+          .nullable()
+          .describe("Date this person became a beneficial owner, converted to YYYY-MM-DD."),
+        source: z.string().nullable(),
+      }),
+    )
+    .describe(
+      "Beneficial owners from the beneficial-ownership annexure of an annual return — one entry per BO row. Do not copy officers or shareholders into this list unless the document names them as BOs.",
+    ),
 });
 
 type Extraction = z.infer<typeof extractionSchema>;
 
 const SYSTEM = `You extract company profile facts from a single document's text.
 First set is_profile_document: true if the document is ABOUT the company itself —
-any SSM/registry filing, certificate, notice, or extract (registration application,
-notice of registration, certificate of incorporation, annual return, change-of-address
-notice, profile sheet) counts, even if it states only one or two facts. Contracts,
-letters, invoices and other unrelated documents are noise, set it to false and leave
-everything else null/empty.
+any SSM/registry filing, certificate, notice, or extract counts, even if it
+states only one or two facts. Contracts, letters, invoices and other unrelated
+documents are noise, set it to false and leave everything else null/empty.
 Otherwise return each top-level field as {value, source} where source is the file
 name/path given in the input header (copy it verbatim) and value is null when the
 document does not state that fact.
-Types: *_date fields must be a real calendar date formatted YYYY-MM-DD (convert
-DD-MM-YYYY); issued_capital_* must be a plain number (no currency symbols or text);
-old_company_reg_no / new_company_reg_no are the old and current company
-registration numbers as stated on the document (use whichever the document
-gives; null when not stated).
-business_nature is the list of stated business activities — one entry per
-activity, with its code/number in "no" and the description in "description".
-gst_no is the GST / tax registration number stated on the document (return
-null for "NIL" — do not return the string "NIL" as a value).
-date_of_annual_return is the date the annual return was made/lodged (only
-annual returns state this).
-shares_fully_paid is the number of shares issued as fully paid (annual
-returns, Section B).
-auditors is the audit firm for the current financial year (annual returns,
-Section D) — one entry per firm.
-beneficial_owners come from the beneficial-ownership annexure of an annual
-return — one entry per BO row, ownership_pct as a plain number, criteria as
-the letters given (e.g. "A & B"), date_became_bo as YYYY-MM-DD.
-Only report what the document itself says — never infer or guess.`;
+Only report what the document itself says — never infer or guess. Each field's
+description tells you exactly what belongs in it; when two fields look similar
+(e.g. old vs new registration number, registered vs business address, officers
+vs auditors) match the value to the field whose description fits it.
+All dates are converted to YYYY-MM-DD; all amounts/counts are plain numbers
+without currency symbols or commas.`;
 
 const DATE_KEYS = new Set([
   "name_change_date",
@@ -249,21 +370,33 @@ function extractCompanyFromPath(path: string) {
   return idx > 0 ? path.slice(0, idx) : null;
 }
 
+// Prefer the structured HTML representation (headings, tables) written at
+// upload time; fall back to flat text for rows extracted before it existed.
+const docText = (doc: { content: string | null; content_html: string | null }) =>
+  doc.content_html?.trim() ? doc.content_html : doc.content;
+
 async function detectChanges(
   supabase: Awaited<ReturnType<typeof createClient>>,
   uid: string,
   company: string,
-  docs: { bucket: string; path: string; content: string | null; updated_at: string }[],
+  docs: {
+    bucket: string;
+    path: string;
+    content: string | null;
+    content_html: string | null;
+    updated_at: string;
+  }[],
 ) {
   let detected = 0;
   for (const doc of docs) {
-    if (!doc.content?.trim()) continue;
+    const text = docText(doc);
+    if (!text?.trim()) continue;
     try {
       const { object } = await generateObject({
         model: ilmuModels.mini,
         schema: changeSchema,
         system: CHANGE_SYSTEM,
-        prompt: buildPrompt(doc.path, doc.updated_at, doc.content),
+        prompt: buildPrompt(doc.path, doc.updated_at, text),
       });
       if (!object.has_changes) continue;
 
@@ -310,7 +443,7 @@ async function extractForCompany(
 ) {
   const { data: docs, error } = await supabase
     .from("doc_contents")
-    .select("bucket, path, content, status, updated_at")
+    .select("bucket, path, content, content_html, status, updated_at")
     .eq("company", company)
     .eq("status", "ready");
   if (error) throw new Error(error.message);
@@ -329,12 +462,13 @@ async function extractForCompany(
   const processed: string[] = [];
 
   for (const doc of docs ?? []) {
-    if (!doc.content?.trim()) continue;
+    const text = docText(doc);
+    if (!text?.trim()) continue;
     const { object } = await generateObject({
       model: ilmuModels.mini,
       schema: extractionSchema,
       system: SYSTEM,
-      prompt: buildPrompt(doc.path, doc.updated_at, doc.content),
+      prompt: buildPrompt(doc.path, doc.updated_at, text),
     });
 
     // Noise gate: skip documents that aren't profile documents at all.
