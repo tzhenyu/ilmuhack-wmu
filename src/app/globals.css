@@ -165,3 +165,20 @@
 .superdoc-canvas .ts-sdt>.ts-sdt-label {
   display: inline-flex !important;
 }
+/* DOCX preview (mammoth HTML) in the right-panel Preview tab */
+.docx-preview p {
+  margin: 0 0 0.75em;
+  line-height: 1.6;
+}
+.docx-preview table {
+  border-collapse: collapse;
+  margin-bottom: 0.75em;
+}
+.docx-preview td,
+.docx-preview th {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+.docx-preview img {
+  max-width: 100%;
+}

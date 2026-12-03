@@ -43,9 +43,15 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ error: error.message }, { status: 404 });
   }
 
+  // The bucket holds both DOCX and PDF uploads; infer the Content-Type from
+  // the extension so browser previews (iframe PDF viewer) render correctly.
+  const contentType = /\.pdf$/i.test(resolved.path)
+    ? "application/pdf"
+    : DOCX_MIME;
+
   return new NextResponse(blob, {
     headers: {
-      "Content-Type": DOCX_MIME,
+      "Content-Type": contentType,
       "X-Doc-Name": encodeURIComponent(
         resolved.path.replace(new RegExp(`^${resolved.uid}/`), "").replace(/\.docx$/i, ""),
       ),

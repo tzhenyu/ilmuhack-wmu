@@ -8,8 +8,10 @@ import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
+import { FilePreviewPanel } from "@/components/file-preview-panel";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThreeDotMenu } from "@/components/three-dot-menu";
+import { warmPreviews } from "@/lib/preview-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -109,8 +111,10 @@ export function WorkspaceShell() {
   // Drag-and-drop move: id of the folder row currently hovered as a drop target.
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
-  // Right-panel tab: company info, change history, or chat.
-  const [panelTab, setPanelTab] = useState<"info" | "changes" | "chat">("info");
+  // Right-panel tab: company info, change history, chat, or file preview.
+  const [panelTab, setPanelTab] = useState<"info" | "changes" | "chat" | "preview">("info");
+  // File shown in the Preview tab; set by clicking a file row.
+  const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Drive import requires a Google-linked identity (Drive scope is granted
   // only through Google OAuth), so detect it once on mount.
@@ -561,6 +565,14 @@ export function WorkspaceShell() {
     file.name.toLowerCase().includes(query.toLowerCase()),
   );
 
+  // Warm the preview cache for the visible files in the background so
+  // clicking a row renders (near-)instantly. Bounded concurrency inside.
+  useEffect(() => {
+    if (visible.length === 0) return;
+    const handle = window.setTimeout(() => warmPreviews(visible), 400);
+    return () => window.clearTimeout(handle);
+  }, [listKey, query, files]);
+
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-56 shrink-0 flex-col gap-1 border-r p-2">
@@ -969,6 +981,10 @@ export function WorkspaceShell() {
                   key={file.id}
                   className="group grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
                   draggable
+                  onClick={() => {
+                    setPreviewFile(file);
+                    setPanelTab("preview");
+                  }}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", file.id);
@@ -1018,6 +1034,10 @@ export function WorkspaceShell() {
                 <div
                   key={file.id}
                   className="grid grid-cols-[1fr_100px_120px_70px] items-center border-b px-4 py-2 text-sm hover:bg-muted/50"
+                  onClick={() => {
+                    setPreviewFile(file);
+                    setPanelTab("preview");
+                  }}
                 >
                   <Link
                     href={`/editor/x?source=supabase&template=1&path=${encodeURIComponent(file.id)}`}
@@ -1072,7 +1092,7 @@ export function WorkspaceShell() {
         style={{ width: `${panelWidth}%` }}
       >
         <div className="mb-3 flex gap-1 rounded-lg border p-1">
-          {(["info", "changes", "chat"] as const).map((tab) => (
+          {(["info", "changes", "chat", "preview"] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -1083,7 +1103,13 @@ export function WorkspaceShell() {
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
-              {tab === "info" ? "Company Info" : tab === "changes" ? "Changes" : "Chat"}
+              {tab === "info"
+                ? "Company Info"
+                : tab === "changes"
+                  ? "Changes"
+                  : tab === "preview"
+                    ? "Preview"
+                    : "Chat"}
             </button>
           ))}
         </div>
@@ -1098,6 +1124,7 @@ export function WorkspaceShell() {
           />
         )}
         {panelTab === "chat" && <ChatDemo />}
+        {panelTab === "preview" && <FilePreviewPanel file={previewFile} />}
       </aside>
     </div>
   );
