@@ -193,7 +193,11 @@ const extractionSchema = z.object({
   officers: z
     .array(
       z.object({
-        name: z.string().describe("Full name of the officer (director, secretary, manager) verbatim."),
+        name: z
+          .string()
+          .describe(
+            "Full name of the officer (director, secretary, manager) verbatim. Skip rows whose name is NONE or blank — they mean no officer is stated.",
+          ),
         ic_no: z
           .string()
           .nullable()
@@ -212,7 +216,11 @@ const extractionSchema = z.object({
   shareholders: z
     .array(
       z.object({
-        name: z.string().describe("Shareholder's full name verbatim."),
+        name: z
+          .string()
+          .describe(
+            "Shareholder's full name verbatim. Skip rows whose name is NONE or blank — they mean no shareholder is stated.",
+          ),
         id_no: z.string().nullable().describe("NRIC/IC or company registration number of THIS shareholder."),
         shares: z
           .number()
@@ -228,7 +236,11 @@ const extractionSchema = z.object({
     .array(
       z.object({
         firm_no: z.string().nullable().describe("Audit firm's registration number, null if not stated."),
-        name: z.string().describe("Audit firm's name verbatim."),
+        name: z
+          .string()
+          .describe(
+            "Audit firm's name verbatim. Skip rows whose name is NONE or blank — they mean no auditor is stated.",
+          ),
         address: z.string().nullable().describe("Audit firm's address, null if not stated."),
         source: z.string().nullable(),
       }),
@@ -241,7 +253,11 @@ const extractionSchema = z.object({
   beneficial_owners: z
     .array(
       z.object({
-        name: z.string().describe("Beneficial owner's full name verbatim."),
+        name: z
+          .string()
+          .describe(
+            "Beneficial owner's full name verbatim. Skip rows whose name is NONE or blank — they mean no beneficial owner is stated.",
+          ),
         nric: z.string().nullable().describe("NRIC/IC or passport number of THIS beneficial owner."),
         nationality: z.string().nullable().describe("Nationality as stated."),
         dob: z.string().nullable().describe("Date of birth, converted to YYYY-MM-DD."),
@@ -353,6 +369,12 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 // Merge one document's extraction into the accumulated profile. First writer
 // wins unless the new value fills a previously-null field — a simple
 // deterministic rule; can be upgraded to "most recent source wins" later.
+// SSM tables use a literal "NONE" row to mean "nothing stated" — never
+// store it as a person/entity. Checked at merge time because the LLM can
+// still copy the row verbatim despite the schema instruction.
+const isNoneRow = (name: string | null | undefined) =>
+  !!name && /^\s*(none|nil|n\/a|-|—)\s*$/i.test(name);
+
 function mergeFact(
   acc: Record<string, unknown>,
   key: string,
@@ -486,34 +508,38 @@ async function extractForCompany(
       }
       mergeFact(profile, key, sanitizeFact(key, object[key]));
     }
-    if (object.officers.length) {
+    const officers = object.officers.filter((o) => !isNoneRow(o.name));
+    if (officers.length) {
       profile.officers = [
         ...(profile.officers as never[]),
-        ...object.officers.map((o) => ({
+        ...officers.map((o) => ({
           ...o,
           appointed_date: parseDate(o.appointed_date),
         })),
       ];
     }
-    if (object.shareholders.length) {
+    const shareholders = object.shareholders.filter((s) => !isNoneRow(s.name));
+    if (shareholders.length) {
       profile.shareholders = [
         ...(profile.shareholders as never[]),
-        ...object.shareholders.map((s) => ({
+        ...shareholders.map((s) => ({
           ...s,
           shares: parseNumber(s.shares),
         })),
       ];
     }
-    if (object.auditors.length) {
+    const auditors = object.auditors.filter((a) => !isNoneRow(a.name));
+    if (auditors.length) {
       profile.auditors = [
         ...(profile.auditors as never[]),
-        ...object.auditors.map((a) => ({ ...a, source: a.source ?? doc.path })),
+        ...auditors.map((a) => ({ ...a, source: a.source ?? doc.path })),
       ];
     }
-    if (object.beneficial_owners.length) {
+    const bos = object.beneficial_owners.filter((b) => !isNoneRow(b.name));
+    if (bos.length) {
       profile.beneficial_owners = [
         ...(profile.beneficial_owners as never[]),
-        ...object.beneficial_owners.map((b) => ({
+        ...bos.map((b) => ({
           ...b,
           dob: parseDate(b.dob),
           ownership_pct: parseNumber(b.ownership_pct),
