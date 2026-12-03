@@ -35,6 +35,12 @@ type TemplateField = {
 
 type CompanyProfile = Record<string, string | null>;
 
+type CustomField = {
+  id: string;
+  label: string;
+  value: string | null;
+};
+
 // Profile fields offered as template fields, in display order.
 const PROFILE_KEYS = [
   "company_name",
@@ -78,6 +84,14 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [showFields, setShowFields] = useState(true);
+  // Sidebar tabs: "auto" = LLM-extracted profile fields, "custom" =
+  // user-defined fields persisted in custom_profile_fields.
+  const [tab, setTab] = useState<"auto" | "custom">("auto");
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  const [customFieldsLoading, setCustomFieldsLoading] = useState(false);
+  const [customNotice, setCustomNotice] = useState<string | null>(null);
+  const [newCustomLabel, setNewLabel] = useState("");
+  const [newCustomValue, setNewValue] = useState("");
   // Autosave: debounce content changes for AUTOSAVE_DELAY_MS, then run the
   // same PUT the Save button uses. Typing continuously re-arms the timer, so
   // a burst of edits produces at most one upload per quiet period.
@@ -306,6 +320,165 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       cancelled = true;
     };
   }, [docId, source]);
+
+  // Custom fields live in the DB per (user, company folder); fetch whenever
+  // the company context changes.
+  const loadCustomFields = useCallback(async (companyName: string) => {
+    setCustomFieldsLoading(true);
+    setCustomNotice(null);
+    try {
+      const res = await fetch(
+        `/api/custom-fields?company=${encodeURIComponent(companyName)}`,
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as { fields?: CustomField[] };
+      setCustomFields(data.fields ?? []);
+    } catch {
+      // Optional data; ignore fetch failures.
+    } finally {
+      setCustomFieldsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (source !== "supabase" || !company) {
+      setCustomFields([]);
+      return;
+    }
+    void loadCustomFields(company);
+  }, [company, source, loadCustomFields]);
+
+  async function handleAddCustomField() {
+    const label = newCustomLabel.trim();
+    if (!company || !label) return;
+    setCustomNotice(null);
+    try {
+      const res = await fetch("/api/custom-fields", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ company, label, value: newCustomValue }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        field?: CustomField;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setCustomNotice(data?.error ?? "Could not add the field.");
+        return;
+      }
+      if (data?.field) {
+        setCustomFields((prev) =>
+          [...prev, data.field as CustomField].sort((a, b) =>
+            a.label.localeCompare(b.label),
+          ),
+        );
+      }
+      setNewLabel("");
+      setNewValue("");
+    } catch {
+      setCustomNotice("Could not add the field.");
+    }
+  }
+
+  async function handleUpdateCustomField(
+    id: string,
+    updates: { label?: string; value?: string },
+  ) {
+    setCustomNotice(null);
+    try {
+      const res = await fetch("/api/custom-fields", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...updates }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        field?: CustomField;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setCustomNotice(data?.error ?? "Could not save the field.");
+        return;
+      }
+      if (data?.field) {
+        const saved = data.field;
+        setCustomFields((prev) =>
+          prev
+            .map((f) => (f.id === id ? saved : f))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        );
+      }
+    } catch {
+      setCustomNotice("Could not save the field.");
+    }
+  }
+
+  async function handleDeleteCustomField(id: string) {
+    setCustomNotice(null);
+    try {
+      const res = await fetch(`/api/custom-fields?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        setCustomNotice(data?.error ?? "Could not delete the field.");
+        return;
+      }
+      setCustomFields((prev) => prev.filter((f) => f.id !== id));
+    } catch {
+      setCustomNotice("Could not delete the field.");
+    }
+  }
+
+  // Insert a custom field as a real document field: wraps the current
+  // selection (or appends the label at the cursor) as a tagged content
+  // control, then fills it with the stored value.
+  async function handleUseCustomField(field: CustomField) {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || fieldBusy) return;
+    setFieldBusy(true);
+    setCustomNotice(null);
+    try {
+      const selection = await doc.selection.current();
+      const target = selection?.selectionTarget ?? null;
+      if (!target) {
+        setCustomNotice("Place the cursor (or select text) in the document first.");
+        return;
+      }
+      const receipt = await doc.create.contentControl({
+        kind: "inline",
+        controlType: "text",
+        tag: field.label,
+        alias: field.label,
+        at: target,
+      });
+      if (receipt && receipt.success === false) {
+        setCustomNotice("This selection can't become a field (try plain text).");
+        return;
+      }
+      if (field.value) {
+        const matches = await doc.contentControls.selectByTag({ tag: field.label });
+        const items: Array<Record<string, any>> = Array.isArray(matches)
+          ? matches
+          : (matches?.items ?? []);
+        for (const item of items) {
+          await doc.contentControls.replaceContent({
+            target: item.target,
+            content: field.value,
+            format: "text",
+            overrideContentLock: true,
+          });
+        }
+      }
+      await refreshFields();
+      markDirty();
+    } catch (err) {
+      setCustomNotice(
+        err instanceof Error ? err.message : "Could not use the field.",
+      );
+    } finally {
+      setFieldBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -576,6 +749,30 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               </Button>
             </div>
 
+            <div className="flex gap-1 rounded-full bg-muted p-0.5">
+              {(
+                [
+                  ["auto", "Automatic"],
+                  ["custom", "Custom"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`flex-1 rounded-full px-2 py-1 text-xs transition-colors ${
+                    tab === key
+                      ? "bg-background font-medium text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "auto" ? (
+              <>
             {isTemplate && (
             <div className="flex flex-col gap-2">
               <Select
@@ -670,6 +867,110 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 Select text in the document, name the field, and click “Make field
                 from selection”.
               </p>
+            )}
+              </>
+            ) : (
+              /* Custom tab: user-defined fields stored in the database */
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <div className="flex flex-col gap-2 rounded-xl border bg-background p-2">
+                  <Input
+                    value={newCustomLabel}
+                    onChange={(event) => setNewLabel(event.target.value)}
+                    placeholder="Field name (e.g. tax_no)"
+                    className="h-7 text-xs"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && newCustomLabel.trim()) {
+                        event.preventDefault();
+                        void handleAddCustomField();
+                      }
+                    }}
+                  />
+                  <Input
+                    value={newCustomValue}
+                    onChange={(event) => setNewValue(event.target.value)}
+                    placeholder="Value (optional)"
+                    className="h-7 rounded-full bg-muted/60 text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleAddCustomField()}
+                    disabled={!company || !newCustomLabel.trim()}
+                    className="rounded-full"
+                  >
+                    Add field
+                  </Button>
+                </div>
+                {customNotice && (
+                  <span className="text-xs text-destructive">{customNotice}</span>
+                )}
+                {customFieldsLoading ? (
+                  <p className="text-xs text-muted-foreground">Loading…</p>
+                ) : customFields.length > 0 ? (
+                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                    {customFields.map((field) => (
+                      <div
+                        key={field.id}
+                        className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="truncate text-xs font-medium"
+                            title={field.label}
+                          >
+                            {field.label}
+                          </span>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                            title={`Delete field "${field.label}"`}
+                            onClick={() => void handleDeleteCustomField(field.id)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                        <Input
+                          defaultValue={field.value ?? ""}
+                          placeholder="value"
+                          className="h-6 w-full rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
+                          onBlur={(event) => {
+                            if (event.target.value !== (field.value ?? "")) {
+                              void handleUpdateCustomField(field.id, {
+                                value: event.target.value,
+                              });
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void handleUpdateCustomField(field.id, {
+                                value: event.currentTarget.value,
+                              });
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
+                          title="Insert this field into the document at the cursor (fills with the stored value)"
+                          disabled={status !== "ready" || fieldBusy}
+                          onClick={() => void handleUseCustomField(field)}
+                        >
+                          <Sparkles className="size-3 shrink-0" />
+                          Insert into document
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {company
+                      ? "No custom fields yet. Add one above — it's saved to the database and separate from the automatic profile fields."
+                      : "Custom fields are tied to the company folder; open a document inside a company folder to use them."}
+                  </p>
+                )}
+              </div>
             )}
           </aside>
         )}
