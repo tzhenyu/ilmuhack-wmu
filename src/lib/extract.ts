@@ -24,18 +24,30 @@ export async function extractAndStore(
   );
 
   let content = "";
+  let contentHtml = "";
   try {
     if (file.type === "application/pdf") {
       const { extractText, getDocumentProxy } = await import("unpdf");
       const pdf = await getDocumentProxy(new Uint8Array(buffer));
       const { text } = await extractText(pdf, { mergePages: true });
       content = normalizeWhitespace(text);
+      contentHtml = paragraphsToHtml(content);
     } else {
       const mammoth = await import("mammoth");
-      const { value } = await mammoth.extractRawText({ buffer });
+      const [{ value }, { value: html }] = await Promise.all([
+        mammoth.extractRawText({ buffer }),
+        mammoth.convertToHtml({ buffer }),
+      ]);
       // mammoth only reads the body — DOCX headers live in word/header*.xml
       const headers = await extractDocxHeaders(buffer);
       content = normalizeWhitespace(headers ? `${headers}\n\n${value}` : value);
+      const headerHtml = headers
+        ? headers
+            .split("\n")
+            .map((h) => `<p>${h}</p>`)
+            .join("\n")
+        : "";
+      contentHtml = headerHtml ? `${headerHtml}\n${html}` : html;
     }
   } catch (err) {
     console.error(
@@ -44,7 +56,7 @@ export async function extractAndStore(
     );
     // The file itself is already stored — record the failure so the UI can
     // show it and extraction can be retried later.
-    await upsertContent(supabase, uid, bucket, objectPath, "", "failed");
+    await upsertContent(supabase, uid, bucket, objectPath, "", "", "failed");
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Text extraction failed",
@@ -57,6 +69,7 @@ export async function extractAndStore(
     bucket,
     objectPath,
     content,
+    contentHtml,
     "ready",
   );
   if (error) {
@@ -67,6 +80,17 @@ export async function extractAndStore(
     `[extract] ✓ ${bucket}/${objectPath} → doc_contents row saved (${content.length} chars)`,
   );
   return { ok: true };
+}
+
+// Splits normalized flat text on blank lines into <p> blocks — PDFs have no
+// HTML source in unpdf, so this is their structured representation.
+export function paragraphsToHtml(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\n/g, " ").trim())
+    .filter(Boolean)
+    .map((p) => `<p>${p}</p>`)
+    .join("\n");
 }
 
 // Collapses runs of blank lines and spaces so one paragraph = one line, at
@@ -108,6 +132,7 @@ async function upsertContent(
   bucket: string,
   objectPath: string,
   content: string,
+  contentHtml: string,
   status: "ready" | "failed",
 ) {
   // First path segment after the user folder is the company folder (null for
@@ -122,6 +147,7 @@ async function upsertContent(
       user_id: uid,
       company,
       content,
+      content_html: contentHtml || null,
       status,
       updated_at: new Date().toISOString(),
     },
