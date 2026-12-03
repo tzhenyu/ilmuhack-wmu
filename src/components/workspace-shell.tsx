@@ -562,7 +562,7 @@ export function WorkspaceShell() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="flex w-48 shrink-0 flex-col gap-1 border-r p-2">
+      <aside className="flex w-56 shrink-0 flex-col gap-1 border-r p-2">
         <div className="flex gap-1">
           <Button
             variant="default"
