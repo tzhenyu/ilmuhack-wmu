@@ -44,7 +44,7 @@ export async function extractAndStore(
       const headerHtml = headers
         ? headers
             .split("\n")
-            .map((h) => `<p>${h}</p>`)
+            .map((h) => `<p>${escapeHtml(h)}</p>`)
             .join("\n")
         : "";
       contentHtml = headerHtml ? `${headerHtml}\n${html}` : html;
@@ -82,6 +82,16 @@ export async function extractAndStore(
   return { ok: true };
 }
 
+// Document content is untrusted; escape it so the stored HTML can never
+// become live markup if it's ever rendered. LLM-only use doesn't need this,
+// but content_html is one dangerouslySetInnerHTML away from stored XSS.
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // Splits normalized flat text on blank lines into <p> blocks — PDFs have no
 // HTML source in unpdf, so this is their structured representation.
 export function paragraphsToHtml(text: string): string {
@@ -89,7 +99,7 @@ export function paragraphsToHtml(text: string): string {
     .split(/\n{2,}/)
     .map((p) => p.replace(/\n/g, " ").trim())
     .filter(Boolean)
-    .map((p) => `<p>${p}</p>`)
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
     .join("\n");
 }
 
