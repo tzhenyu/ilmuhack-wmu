@@ -33,7 +33,9 @@ export async function extractAndStore(
     } else {
       const mammoth = await import("mammoth");
       const { value } = await mammoth.extractRawText({ buffer });
-      content = value;
+      // mammoth only reads the body — DOCX headers live in word/header*.xml
+      const headers = await extractDocxHeaders(buffer);
+      content = headers ? `${headers}\n\n${value}` : value;
     }
   } catch (err) {
     console.error(
@@ -65,6 +67,27 @@ export async function extractAndStore(
     `[extract] ✓ ${bucket}/${objectPath} → doc_contents row saved (${content.length} chars)`,
   );
   return { ok: true };
+}
+
+// Headers in a DOCX are separate XML parts (word/header*.xml); pull their
+// <w:t> runs out and join them, deduped, since they repeat on every page.
+async function extractDocxHeaders(buffer: Buffer): Promise<string> {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(buffer);
+  const names = Object.keys(zip.files)
+    .filter((n) => /^word\/header\d*\.xml$/.test(n))
+    .sort();
+  const parts: string[] = [];
+  for (const name of names) {
+    const xml = await zip.files[name].async("string");
+    const text = [...xml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)]
+      .map((m) => m[1])
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text && !parts.includes(text)) parts.push(text);
+  }
+  return parts.join("\n");
 }
 
 async function upsertContent(
