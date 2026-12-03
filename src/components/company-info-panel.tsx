@@ -21,6 +21,27 @@ type ShareholdersRow = {
   source: string | null;
 };
 
+type AuditorsRow = {
+  firm_no: string | null;
+  name: string;
+  address: string | null;
+  source: string | null;
+};
+
+type BeneficialOwnersRow = {
+  name: string;
+  nric: string | null;
+  nationality: string | null;
+  dob: string | null;
+  address: string | null;
+  position: string | null;
+  ownership_pct: number | null;
+  type: string | null;
+  criteria: string | null;
+  date_became_bo: string | null;
+  source: string | null;
+};
+
 type Profile = {
   company_name: string;
   registration_no: string | null;
@@ -33,8 +54,13 @@ type Profile = {
   business_activities: string[] | null;
   issued_capital_cash: number | null;
   issued_capital_non_cash: number | null;
+  gst_no: string | null;
+  date_of_annual_return: string | null;
+  shares_fully_paid: number | null;
   officers: OfficersRow[] | null;
   shareholders: ShareholdersRow[] | null;
+  auditors: AuditorsRow[] | null;
+  beneficial_owners: BeneficialOwnersRow[] | null;
   // scalar fields carry per-value provenance
   [key: string]: unknown;
 };
@@ -99,6 +125,9 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
         fact(profile, "business_activities", "Business Activities"),
         fact(profile, "issued_capital_cash", "Issued Capital (Cash, RM)"),
         fact(profile, "issued_capital_non_cash", "Issued Capital (Non-Cash, RM)"),
+        fact(profile, "gst_no", "GST No."),
+        fact(profile, "shares_fully_paid", "Shares Issued (Fully Paid)"),
+        fact(profile, "date_of_annual_return", "Date of Annual Return"),
       ]
     : [];
 
@@ -202,6 +231,69 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
                         </td>
                         <td className="py-1 text-right">
                           {s.shares != null ? `${fmtMoney(s.shares)} shares` : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {(profile.auditors?.length ?? 0) > 0 && (
+              <>
+                <h3 className="mt-2 text-xs font-semibold">Auditors</h3>
+                <table className="mt-1 w-full text-xs">
+                  <tbody>
+                    {profile.auditors!.map((a, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="py-1 pr-2">
+                          {a.name}
+                          {a.firm_no && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              {a.firm_no}
+                            </span>
+                          )}
+                          {showSources && a.source && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              from {fileName(a.source)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1">{a.address ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {(profile.beneficial_owners?.length ?? 0) > 0 && (
+              <>
+                <h3 className="mt-2 text-xs font-semibold">Beneficial Owners</h3>
+                <table className="mt-1 w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-muted-foreground">
+                      <th className="py-1 pr-2 font-medium">Name</th>
+                      <th className="py-1 pr-2 font-medium">NRIC</th>
+                      <th className="py-1 pr-2 font-medium">Ownership</th>
+                      <th className="py-1 font-medium">Type / Criteria</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {profile.beneficial_owners!.map((b, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="py-1 pr-2">
+                          {b.name}
+                          {showSources && b.source && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              from {fileName(b.source)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1 pr-2">{b.nric ?? "—"}</td>
+                        <td className="py-1 pr-2">
+                          {b.ownership_pct != null ? `${b.ownership_pct}%` : "—"}
+                        </td>
+                        <td className="py-1">
+                          {[b.type, b.criteria].filter(Boolean).join(" / ") || "—"}
                         </td>
                       </tr>
                     ))}

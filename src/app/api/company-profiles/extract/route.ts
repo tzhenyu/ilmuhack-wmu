@@ -79,6 +79,9 @@ const extractionSchema = z.object({
   business_activities: fact(z.array(z.string())),
   issued_capital_cash: fact(z.number()),
   issued_capital_non_cash: fact(z.number()),
+  gst_no: fact(z.string()),
+  date_of_annual_return: fact(z.string()),
+  shares_fully_paid: fact(z.number()),
   officers: z.array(
     z.object({
       name: z.string(),
@@ -93,6 +96,31 @@ const extractionSchema = z.object({
       name: z.string(),
       id_no: z.string().nullable(),
       shares: z.number().nullable(),
+      source: z.string().nullable(),
+    }),
+  ),
+  auditors: z.array(
+    z.object({
+      firm_no: z.string().nullable(),
+      name: z.string(),
+      address: z.string().nullable(),
+      source: z.string().nullable(),
+    }),
+  ),
+  // BO annexure of an annual return: legal owner == BO when the natural
+  // person holds shares directly.
+  beneficial_owners: z.array(
+    z.object({
+      name: z.string(),
+      nric: z.string().nullable(),
+      nationality: z.string().nullable(),
+      dob: z.string().nullable(),
+      address: z.string().nullable(),
+      position: z.string().nullable(),
+      ownership_pct: z.number().nullable(),
+      type: z.string().nullable(),
+      criteria: z.string().nullable(),
+      date_became_bo: z.string().nullable(),
       source: z.string().nullable(),
     }),
   ),
@@ -111,10 +139,29 @@ document does not state that fact.
 Types: *_date fields must be a real calendar date formatted YYYY-MM-DD (convert
 DD-MM-YYYY); issued_capital_* must be a plain number (no currency symbols or text);
 business_activities is the list of stated business activities.
+gst_no is the GST / tax registration number stated on the document (return
+null for "NIL" — do not return the string "NIL" as a value).
+date_of_annual_return is the date the annual return was made/lodged (only
+annual returns state this).
+shares_fully_paid is the number of shares issued as fully paid (annual
+returns, Section B).
+auditors is the audit firm for the current financial year (annual returns,
+Section D) — one entry per firm.
+beneficial_owners come from the beneficial-ownership annexure of an annual
+return — one entry per BO row, ownership_pct as a plain number, criteria as
+the letters given (e.g. "A & B"), date_became_bo as YYYY-MM-DD.
 Only report what the document itself says — never infer or guess.`;
 
-const DATE_KEYS = new Set(["name_change_date", "incorporation_date"]);
-const NUMBER_KEYS = new Set(["issued_capital_cash", "issued_capital_non_cash"]);
+const DATE_KEYS = new Set([
+  "name_change_date",
+  "incorporation_date",
+  "date_of_annual_return",
+]);
+const NUMBER_KEYS = new Set([
+  "issued_capital_cash",
+  "issued_capital_non_cash",
+  "shares_fully_paid",
+]);
 
 function parseDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -263,6 +310,8 @@ async function extractForCompany(
     company_name: null,
     officers: [],
     shareholders: [],
+    auditors: [],
+    beneficial_owners: [],
   };
   let regNo: string | null = null;
   const processed: string[] = [];
@@ -280,7 +329,13 @@ async function extractForCompany(
     if (!object.is_profile_document) continue;
 
     for (const key of Object.keys(extractionSchema.shape) as (keyof Extraction)[]) {
-      if (key === "officers" || key === "shareholders" || key === "is_profile_document") {
+      if (
+        key === "officers" ||
+        key === "shareholders" ||
+        key === "auditors" ||
+        key === "beneficial_owners" ||
+        key === "is_profile_document"
+      ) {
         continue;
       }
       mergeFact(profile, key, sanitizeFact(key, object[key]));
@@ -300,6 +355,24 @@ async function extractForCompany(
         ...object.shareholders.map((s) => ({
           ...s,
           shares: parseNumber(s.shares),
+        })),
+      ];
+    }
+    if (object.auditors.length) {
+      profile.auditors = [
+        ...(profile.auditors as never[]),
+        ...object.auditors.map((a) => ({ ...a, source: a.source ?? doc.path })),
+      ];
+    }
+    if (object.beneficial_owners.length) {
+      profile.beneficial_owners = [
+        ...(profile.beneficial_owners as never[]),
+        ...object.beneficial_owners.map((b) => ({
+          ...b,
+          dob: parseDate(b.dob),
+          ownership_pct: parseNumber(b.ownership_pct),
+          date_became_bo: parseDate(b.date_became_bo),
+          source: b.source ?? doc.path,
         })),
       ];
     }
@@ -336,9 +409,10 @@ async function extractForCompany(
     existing = data?.[0] ?? null;
   }
 
-  // folder_name is the identity of the row — only stamp it on insert. If an
-  // existing row matched by reg. no. from another folder, keep its folder.
-  const { folder_name: _folder, ...facts } = profile;
+  // The folder that just ran extraction claims the row (folder names are UI
+  // labels, not identity — identity is the registration no.), and updated_at
+  // is bumped manually (no DB trigger) so GET's ordering reflects freshness.
+  const facts = { ...profile, folder_name: company, updated_at: new Date().toISOString() };
   const { error: upsertError } = existing
     ? await supabase.from("company_profiles").update(facts).eq("id", existing.id)
     : await supabase.from("company_profiles").insert(profile);
