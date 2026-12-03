@@ -458,7 +458,6 @@ async function extractForCompany(
     auditors: [],
     beneficial_owners: [],
   };
-  let regNo: string | null = null;
   const processed: string[] = [];
 
   for (const doc of docs ?? []) {
@@ -529,11 +528,9 @@ async function extractForCompany(
         ...object.business_nature.map((n) => ({ ...n, source: n.source ?? doc.path })),
       ];
     }
-    if (!regNo && object.new_company_reg_no.value) regNo = object.new_company_reg_no.value;
     processed.push(doc.path);
   }
 
-  if (regNo) profile.new_company_reg_no = regNo;
   if (!profile.company_name) {
     // No document stated the name — fall back to the folder name.
     profile.company_name = company;
@@ -541,31 +538,19 @@ async function extractForCompany(
     delete profile.company_name_source_date;
   }
 
-  // ON CONFLICT can't use the partial unique indexes in the migration, so
-  // find the existing row explicitly (by reg. no. when known, else by name)
-  // and update it, or insert a new one.
-  let existing: { id: string } | null = null;
-  if (regNo) {
-    const { data } = await supabase
-      .from("company_profiles")
-      .select("id")
-      .eq("new_company_reg_no", regNo)
-      .limit(1);
-    existing = data?.[0] ?? null;
-  }
-  if (!existing) {
-    const { data } = await supabase
-      .from("company_profiles")
-      .select("id")
-      .eq("folder_name", company)
-      .limit(1);
-    existing = data?.[0] ?? null;
-  }
-
-  // The folder that just ran extraction claims the row (folder names are UI
-  // labels, not identity — identity is the registration no.), and updated_at
-  // is bumped manually (no DB trigger) so GET's ordering reflects freshness.
+  // One profile row per folder (folder = identity, not the reg. no.): find
+  // the row for this folder and update it, or insert a new one. Two folders
+  // holding the same company's documents intentionally get separate rows.
+  // updated_at is bumped manually (no DB trigger) so GET's ordering reflects
+  // freshness.
   const facts = { ...profile, folder_name: company, updated_at: new Date().toISOString() };
+  const { data: existingRows, error: lookupError } = await supabase
+    .from("company_profiles")
+    .select("id")
+    .eq("folder_name", company)
+    .limit(1);
+  if (lookupError) throw new Error(lookupError.message);
+  const existing = existingRows?.[0] ?? null;
   const { error: upsertError } = existing
     ? await supabase.from("company_profiles").update(facts).eq("id", existing.id)
     : await supabase.from("company_profiles").insert(profile);
