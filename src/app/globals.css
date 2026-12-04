@@ -188,6 +188,10 @@
   font: 600 9px/12px sans-serif !important;
   border: 0 !important;
   opacity: 1;
+  /* The chip is contenteditable=false (engine sets it), so without this the
+     pill swallows clicks meant for the field text — pointer pass-through
+     keeps the caret reachable; the wrapper's own hover still triggers. */
+  pointer-events: none;
 }
 .superdoc-canvas .ts-sdt>.ts-sdt-label::before {
   display: none;
