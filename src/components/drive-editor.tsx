@@ -253,12 +253,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // LLM identified as each profile-schema field's value — and here each
   // span occurrence is wrapped as a tagged content control, so a filled
   // document becomes a template reusable for any company.
-  const [schemaLabelBusy, setSchemaLabelBusy] = useState(false);
-
-  // Open-ended discovery: like handleSchemaLabel, but the server proposes
-  // whatever key/value pairs the document itself asks for (not just the
-  // fixed company-profile schema), and the same apply step wraps each
-  // discovered span as a tagged content control.
+  // Open-ended discovery: the server reads the document text and proposes
+  // whatever key/value pairs the document itself asks for, and this wraps
+  // each discovered span as a tagged content control, so a filled document
+  // becomes a template reusable for any company.
   const [discoverBusy, setDiscoverBusy] = useState(false);
 
   async function handleDiscoverFields() {
@@ -302,52 +300,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       );
     } finally {
       setDiscoverBusy(false);
-    }
-  }
-
-  async function handleSchemaLabel() {
-    const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || schemaLabelBusy) return;
-    setSchemaLabelBusy(true);
-    setFieldNotice("Detecting fields with AI…");
-    try {
-      const res = await fetch("/api/templates/schema-label", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: docId }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        isTemplate?: boolean;
-        fields?: { tag: string; alias: string; patterns: string[] }[];
-        skipped?: number;
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        setFieldNotice(data?.error ?? "Auto-detect failed.");
-        return;
-      }
-      const suggested = data?.fields ?? [];
-      if (suggested.length === 0) {
-        setFieldNotice(
-          "No company-profile values detected in this document.",
-        );
-        return;
-      }
-
-      const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
-      await refreshFields();
-      markDirty();
-      const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
-      if (notFound > 0) parts.push(`${notFound} not found in the document`);
-      if ((data?.skipped ?? 0) > 0)
-        parts.push(`${data?.skipped} suggestions rejected`);
-      setFieldNotice(parts.join(" · "));
-    } catch (err) {
-      setFieldNotice(
-        err instanceof Error ? err.message : "Auto-detect failed.",
-      );
-    } finally {
-      setSchemaLabelBusy(false);
     }
   }
 
@@ -953,19 +905,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => void handleSchemaLabel()}
-                disabled={status !== "ready" || schemaLabelBusy}
-                className="gap-1.5 rounded-full"
-                title="Let the AI find company-profile values (names, numbers, dates, addresses) in this document and turn them into template fields"
-              >
-                <Sparkles className="size-3.5" />
-                {schemaLabelBusy ? "Detecting…" : "Auto-detect fields"}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
                 onClick={() => void handleDiscoverFields()}
-                disabled={status !== "ready" || discoverBusy || schemaLabelBusy}
+                disabled={status !== "ready" || discoverBusy}
                 className="gap-1.5 rounded-full"
                 title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
               >
