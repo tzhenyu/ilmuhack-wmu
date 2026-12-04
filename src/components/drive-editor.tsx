@@ -162,6 +162,37 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [clearAutosaveTimer]);
 
+  // Double-click inside a template field selects the WHOLE field content.
+  // The browser's native double-click only selects a word; preventing it and
+  // setting a DOM range over the .ts-sdt children (minus the label chip)
+  // lets ProseMirror sync that range into an editor text selection.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onDblClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const sdt = target?.closest?.(".ts-sdt");
+      if (!sdt || !sdt.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const nodes = Array.from(sdt.childNodes).filter((node) => {
+        if (node instanceof HTMLElement && node.classList.contains("ts-sdt-label"))
+          return false;
+        return node.textContent != null && node.textContent.trim() !== "";
+      });
+      if (nodes.length === 0) return;
+      const range = document.createRange();
+      range.setStartBefore(nodes[0]);
+      range.setEndAfter(nodes[nodes.length - 1]);
+      const selection = window.getSelection();
+      if (!selection) return;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    container.addEventListener("dblclick", onDblClick);
+    return () => container.removeEventListener("dblclick", onDblClick);
+  }, []);
+
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc?.contentControls) return;
@@ -179,84 +210,127 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     );
   }, []);
 
-  // Auto-detect template fields with the LLM: the API reads the document
-  // text and returns {tag, alias, placeholder} per field; here each
-  // placeholder occurrence is located with doc.find and wrapped as a tagged
-  // inline content control (same SDT the manual flow creates).
-  const [autoLabelBusy, setAutoLabelBusy] = useState(false);
+  // Locate every occurrence of a field's patterns and wrap the first set
+  // found as a tagged inline content control. require:"any" is essential:
+  // with "all", query.match THROWS "selector matched zero ranges" when a
+  // pattern has no match (verified against mammoth text, the editor's text
+  // model can still differ subtly — spacing, line breaks). Each pattern is
+  // tried in order, then a case-insensitive regex as last resort.
+  async function applyPlaceholderFields(
+    doc: Record<string, any>,
+    suggested: { tag: string; alias: string; patterns?: string[]; placeholder?: string }[],
+  ) {
+    let applied = 0;
+    let notFound = 0;
+    for (const field of suggested) {
+      const patterns = field.patterns?.length
+        ? field.patterns
+        : field.placeholder
+          ? [field.placeholder]
+          : [];
+      if (patterns.length === 0) {
+        notFound += 1;
+        continue;
+      }
+      let matches: Array<Record<string, any>> = [];
+      for (const pattern of patterns) {
+        try {
+          const result = await doc.query.match({
+            select: { type: "text", pattern, caseSensitive: true },
+            require: "any",
+          });
+          matches = Array.isArray(result) ? result : (result?.items ?? []);
+        } catch {
+          matches = [];
+        }
+        if (matches.length > 0) break;
+      }
+      if (matches.length === 0) {
+        // Case-insensitive retry with the first pattern — profile values may
+        // be cased differently in the document.
+        const first = patterns[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        try {
+          const result = await doc.query.match({
+            select: { type: "text", pattern: first, mode: "regex" },
+            require: "any",
+          });
+          matches = Array.isArray(result) ? result : (result?.items ?? []);
+        } catch {
+          matches = [];
+        }
+      }
+      if (matches.length === 0) {
+        notFound += 1;
+        continue;
+      }
+      for (const match of matches) {
+        const target = match?.target ?? null;
+        if (!target) continue;
+        await doc.create.contentControl({
+          kind: "inline",
+          controlType: "text",
+          tag: field.tag,
+          alias: field.alias,
+          at: target,
+        });
+      }
+      applied += 1;
+    }
+    return { applied, notFound };
+  }
 
-  async function handleAutoLabel() {
+  // Schema-driven detection (company-agnostic): the server reads the
+  // document text and returns {tag, alias, patterns} fields — the spans the
+  // LLM identified as each profile-schema field's value — and here each
+  // span occurrence is wrapped as a tagged content control, so a filled
+  // document becomes a template reusable for any company.
+  // Open-ended discovery: the server reads the document text and proposes
+  // whatever key/value pairs the document itself asks for, and this wraps
+  // each discovered span as a tagged content control, so a filled document
+  // becomes a template reusable for any company.
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+
+  async function handleDiscoverFields() {
     const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || autoLabelBusy) return;
-    setAutoLabelBusy(true);
-    setFieldNotice("Detecting fields with AI…");
+    if (!doc || discoverBusy) return;
+    setDiscoverBusy(true);
+    setFieldNotice("Discovering fields with AI…");
     try {
-      const res = await fetch("/api/templates/auto-label", {
+      const res = await fetch("/api/templates/discover-fields", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: docId }),
       });
       const data = (await res.json().catch(() => null)) as {
         isTemplate?: boolean;
-        fields?: { tag: string; alias: string; placeholder: string }[];
+        fields?: { tag: string; alias: string; patterns: string[] }[];
         skipped?: number;
         error?: string;
       } | null;
       if (!res.ok) {
-        setFieldNotice(data?.error ?? "Auto-detect failed.");
+        setFieldNotice(data?.error ?? "Field discovery failed.");
         return;
       }
       const suggested = data?.fields ?? [];
       if (suggested.length === 0) {
-        setFieldNotice(
-          data?.isTemplate === false
-            ? "No blanks/placeholders found — this doesn't look like a template."
-            : "No fields detected.",
-        );
+        setFieldNotice("No form fields detected in this document.");
         return;
       }
 
-      let applied = 0;
-      let notFound = 0;
-      for (const field of suggested) {
-        // query.match returns mutation-grade SelectionTargets per match
-        // (find's SDFindInput requires a `select` envelope and its items
-        // carry block addresses, not mutation targets).
-        const result = await doc.query.match({
-          select: { type: "text", pattern: field.placeholder, caseSensitive: true },
-          require: "all",
-        });
-        const matches: Array<Record<string, any>> = Array.isArray(result)
-          ? result
-          : (result?.items ?? []);
-        if (matches.length === 0) {
-          notFound += 1;
-          continue;
-        }
-        for (const match of matches) {
-          const target = match?.target ?? null;
-          if (!target) continue;
-          await doc.create.contentControl({
-            kind: "inline",
-            controlType: "text",
-            tag: field.tag,
-            alias: field.alias,
-            at: target,
-          });
-        }
-        applied += 1;
-      }
+      const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
       await refreshFields();
       markDirty();
       const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
       if (notFound > 0) parts.push(`${notFound} not found in the document`);
+      if ((data?.skipped ?? 0) > 0)
+        parts.push(`${data?.skipped} suggestions rejected`);
       setFieldNotice(parts.join(" · "));
     } catch (err) {
       setFieldNotice(
-        err instanceof Error ? err.message : "Auto-detect failed.",
+        err instanceof Error ? err.message : "Field discovery failed.",
       );
     } finally {
-      setAutoLabelBusy(false);
+      setDiscoverBusy(false);
     }
   }
 
@@ -862,13 +936,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => void handleAutoLabel()}
-                disabled={status !== "ready" || autoLabelBusy}
+                onClick={() => void handleDiscoverFields()}
+                disabled={status !== "ready" || discoverBusy}
                 className="gap-1.5 rounded-full"
-                title="Let the AI find the blanks in this document and turn them into template fields"
+                title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
               >
                 <Sparkles className="size-3.5" />
-                {autoLabelBusy ? "Detecting…" : "Auto-detect fields"}
+                {discoverBusy ? "Discovering…" : "Discover fields"}
               </Button>
               <Select
                 value={profileKey}

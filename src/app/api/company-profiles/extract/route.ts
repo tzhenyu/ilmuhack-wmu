@@ -92,14 +92,14 @@ const extractionSchema = z.object({
     z
       .string()
       .describe(
-        "The company's OLD/previous registration number, only if the document distinguishes it from the current one.",
+        "The company's OLD/previous registration number (e.g. the bracketed 934369-T in \"201101006232(934369-T)\"). Only if the document distinguishes it from the current one.",
       ),
   ),
   new_company_reg_no: fact(
     z
       .string()
       .describe(
-        "The company's CURRENT registration number exactly as printed (the old number goes in old_company_reg_no, never here).",
+        "The company's CURRENT registration number — in SSM printouts the bracketed suffix after the number is the OLD one, not part of it (\"201101006232(934369-T)\" means current 201101006232, old 934369-T); also do not include any other company's number printed here.",
       ),
   ),
   incorporation_date: fact(
@@ -183,20 +183,26 @@ const extractionSchema = z.object({
     .array(
       z.object({
         no: z.string().nullable().describe("Activity code/number (e.g. MSIC code), null if none."),
-        description: z.string().describe("The business activity description verbatim."),
+        description: z
+          .string()
+          .nullable()
+          .describe(
+            "The business activity description verbatim, null if the row has none. Never copy field names or descriptions from the extraction instructions into this list.",
+          ),
         source: z.string().nullable(),
       }),
     )
     .describe(
-      "The list of stated business activities — one entry per activity. Empty if the document lists none.",
+      "The list of stated business activities found in a 'nature of business' / 'business activities' section — one entry per activity, each with its own MSIC code if shown. Empty if the document has no such section. Do NOT put field names or descriptions from the extraction instructions here, do NOT put section headings or table headers here, and do NOT use the source field for reasoning.",
     ),
   officers: z
     .array(
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Full name of the officer (director, secretary, manager) verbatim. Skip rows whose name is NONE or blank — they mean no officer is stated.",
+            "Full name of the officer (director, secretary, manager) verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no officer is stated.",
           ),
         ic_no: z
           .string()
@@ -218,8 +224,9 @@ const extractionSchema = z.object({
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Shareholder's full name verbatim. Skip rows whose name is NONE or blank — they mean no shareholder is stated.",
+            "Shareholder's full name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no shareholder is stated.",
           ),
         id_no: z.string().nullable().describe("NRIC/IC or company registration number of THIS shareholder."),
         shares: z
@@ -238,15 +245,16 @@ const extractionSchema = z.object({
         firm_no: z.string().nullable().describe("Audit firm's registration number, null if not stated."),
         name: z
           .string()
+          .nullable()
           .describe(
-            "Audit firm's name verbatim. Skip rows whose name is NONE or blank — they mean no auditor is stated.",
+            "Audit firm's name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no auditor is stated.",
           ),
         address: z.string().nullable().describe("Audit firm's address, null if not stated."),
         source: z.string().nullable(),
       }),
     )
     .describe(
-      "Audit firm(s) for the current financial year (annual return Section D) — one entry per firm. Never also list them in officers.",
+      "Audit firm(s) for the current financial year (annual return Section D) — one entry per firm. Never also list them in officers. A document without an auditors section (e.g. a Section 14 application for registration) must return an EMPTY auditors array: the lodger, the prescribed body that lodged the filing, and persons named only in a declaration are NOT auditors.",
     ),
   // BO annexure of an annual return: legal owner == BO when the natural
   // person holds shares directly.
@@ -255,8 +263,9 @@ const extractionSchema = z.object({
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Beneficial owner's full name verbatim. Skip rows whose name is NONE or blank — they mean no beneficial owner is stated.",
+            "Beneficial owner's full name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no beneficial owner is stated.",
           ),
         nric: z.string().nullable().describe("NRIC/IC or passport number of THIS beneficial owner."),
         nationality: z.string().nullable().describe("Nationality as stated."),
@@ -373,7 +382,82 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 // store it as a person/entity. Checked at merge time because the LLM can
 // still copy the row verbatim despite the schema instruction.
 const isNoneRow = (name: string | null | undefined) =>
-  !!name && /^\s*(none|nil|n\/a|-|—)\s*$/i.test(name);
+  /^\s*(null|unknown|none|nil|n\/a|-|—)?\s*$/i.test(name ?? "");
+
+// SSM printouts write the registration number as new(old), e.g.
+// "201101006232(934369-T)" or "202501026104 (1627517 M)". The LLM files the
+// whole compound string under one field, or (worse) copies just the bracketed
+// old number as the current one. Normalize every candidate the model emits,
+// then classify by SSM format rules:
+//   new format (2016+): 12 digits, e.g. 201101006232, 202501026104
+//   old format (pre-2016): 7 digits + suffix, e.g. 934369-T, 1627517 M
+function normalizeRegNo(raw: {
+  value: unknown;
+  source: string | null;
+}): { new_company_reg_no: string | null; old_company_reg_no: string | null } {
+  const NEW = /^\d{12}$/;
+  const OLD = /^\d{6,7}[\s-]?[A-Z]$/i;
+  const s = typeof raw.value === "string" ? raw.value.trim() : "";
+  if (!s || isNoneRow(s)) return { new_company_reg_no: null, old_company_reg_no: null };
+  const m = s.match(/^(.+?)\s*[({[]\s*([^)}\]]+?)\s*[)}\]]$/);
+  if (!m) {
+    if (NEW.test(s)) return { new_company_reg_no: s, old_company_reg_no: null };
+    if (OLD.test(s)) return { new_company_reg_no: null, old_company_reg_no: s };
+    // Unrecognizable — keep as the new number only if it looks like a bare ID.
+    return /^[A-Z0-9-]{5,20}$/i.test(s) && s.includes("-")
+      ? { new_company_reg_no: null, old_company_reg_no: s }
+      : { new_company_reg_no: s, old_company_reg_no: null };
+  }
+  const a = m[1].trim();
+  const b = m[2].trim();
+  // New format is authoritative for the current number; the other part is old.
+  if (NEW.test(a)) return { new_company_reg_no: a, old_company_reg_no: b };
+  if (NEW.test(b)) return { new_company_reg_no: b, old_company_reg_no: a };
+  return { new_company_reg_no: a, old_company_reg_no: b };
+}
+
+// Junk business-nature rows the LLM emits despite the schema instructions:
+// echoed field descriptions from the extraction prompt ("Date when the
+// company name was last changed…"), field names in the `no` slot
+// ("name_change_date"), its own reasoning pasted into `source`, section
+// headings ("PARTICULARS OF…"), table headers, and none-ish descriptions.
+const SECTION_HEADING_RE =
+  /^(particulars of|description of activities|nature of business\b.*:?\s*$)/i;
+
+function cleanBusinessNature(rows: Extraction["business_nature"]): Extraction["business_nature"] {
+  const schemaText = Object.entries(extractionSchema.shape)
+    .map(([key, f]) => key + " " + f.description)
+    .join(" | ")
+    .toLowerCase();
+  return (rows ?? []).filter((n) => {
+    const desc = (n.description ?? "").trim();
+    if (!desc || isNoneRow(desc)) return false;
+    if (SECTION_HEADING_RE.test(desc)) return false;
+    // `no` holding a schema field key, or source holding reasoning — both
+    // signs of a row echoing the extraction instructions rather than the
+    // document; drop rows whose description appears in the schema text.
+    if (/^[a-z_]+$/.test(n.no ?? "")) return false;
+    if (desc.length > 40 && schemaText.includes(desc.toLowerCase())) return false;
+    return true;
+  });
+}
+
+// Names from a declaration/lodger block are filing metadata, not auditors —
+// the LLM sometimes copies them into the auditors list when the document has
+// no auditors section. Drop any auditor whose name matches a person named in
+// the document as director/officer/declarer/lodger.
+function dropPhantomAuditors(
+  auditors: { name: string | null; [k: string]: unknown }[],
+  knownPersons: { name: string | null }[],
+) {
+  const personNames = new Set(
+    knownPersons.map((o) => (o.name ?? "").trim().toLowerCase()).filter(Boolean),
+  );
+  return auditors.filter((a) => {
+    const n = (a.name ?? "").trim().toLowerCase();
+    return n && !personNames.has(n);
+  });
+}
 
 function mergeFact(
   acc: Record<string, unknown>,
@@ -506,11 +590,27 @@ async function extractForCompany(
         key === "auditors" ||
         key === "beneficial_owners" ||
         key === "business_nature" ||
-        key === "is_profile_document"
+        key === "is_profile_document" ||
+        // Normalized across all documents below instead of merging raw.
+        key === "old_company_reg_no" ||
+        key === "new_company_reg_no"
       ) {
         continue;
       }
       mergeFact(profile, key, sanitizeFact(key, object[key]));
+    }
+    // Normalize SSM registration numbers per document; finalize after the
+    // loop so a 12-digit new-format number from ANY document beats the
+    // misread bracket contents from another (first-writer-wins kept bad
+    // single-document reads).
+    for (const key of ["old_company_reg_no", "new_company_reg_no"] as const) {
+      if (object[key]?.value == null) continue;
+      const norm = normalizeRegNo(object[key]!);
+      const src = object[key]!.source;
+      if (norm.new_company_reg_no)
+        mergeFact(profile, "new_company_reg_no", { value: norm.new_company_reg_no, source: src });
+      if (norm.old_company_reg_no)
+        mergeFact(profile, "old_company_reg_no", { value: norm.old_company_reg_no, source: src });
     }
     const officers = object.officers.filter((o) => !isNoneRow(o.name));
     if (officers.length) {
@@ -532,7 +632,10 @@ async function extractForCompany(
         })),
       ];
     }
-    const auditors = object.auditors.filter((a) => !isNoneRow(a.name));
+    const auditors = dropPhantomAuditors(
+      object.auditors.filter((a) => !isNoneRow(a.name)),
+      [...(profile.officers as never[]), ...object.officers],
+    );
     if (auditors.length) {
       profile.auditors = [
         ...(profile.auditors as never[]),
@@ -552,10 +655,11 @@ async function extractForCompany(
         })),
       ];
     }
-    if (object.business_nature?.length) {
+    const businessNature = cleanBusinessNature(object.business_nature);
+    if (businessNature.length) {
       profile.business_nature = [
         ...((profile.business_nature as never[]) ?? []),
-        ...object.business_nature.map((n) => ({ ...n, source: n.source ?? doc.path })),
+        ...businessNature.map((n) => ({ ...n, source: n.source ?? doc.path })),
       ];
     }
     processed.push(doc.path);
@@ -566,6 +670,24 @@ async function extractForCompany(
     profile.company_name = company;
     delete profile.company_name_source;
     delete profile.company_name_source_date;
+  }
+
+  // Final reg-no sanity pass: the current number must be the 12-digit
+  // new-format one when any document saw such a value; the old-format
+  // number (7 digits + letter) never belongs in the new slot. Corrects
+  // runs where the model copied bracket contents as the current number.
+  {
+    const NEW = /^\d{12}$/;
+    const OLD = /^\d{6,7}[\s-]?[A-Z]$/i;
+    const cur = profile.new_company_reg_no as string | null;
+    const old = profile.old_company_reg_no as string | null;
+    if (cur && !NEW.test(cur) && OLD.test(cur) && old && NEW.test(old)) {
+      profile.new_company_reg_no = old;
+      profile.old_company_reg_no = cur;
+    } else if (cur && OLD.test(cur) && !old) {
+      profile.old_company_reg_no = cur;
+      profile.new_company_reg_no = null;
+    }
   }
 
   // One profile row per folder (folder = identity, not the reg. no.): find

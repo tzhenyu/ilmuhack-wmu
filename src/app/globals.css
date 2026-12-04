@@ -162,10 +162,51 @@
   margin-inline: auto;
   border: 1px solid #dadce0 !important;
 }
-/* Always show template-field labels: the docx-engine stylesheet hides the
-   ts-sdt-label chip unless the control is hovered (.ts-sdt:hover>.ts-sdt-label) */
+/* Template-field labels. The engine paints an absolutely-positioned frame on
+   .ts-sdt::after (clipped to slivers inside table cells) and hides its label
+   chip (.ts-sdt-label, a real child span holding the alias text) unless
+   hovered. Kill the frame, and turn the label child into a static inline
+   pill that flows after the value inside the cell. The chip's text comes
+   from the engine (alias), so no generated content is involved and nothing
+   extra reaches the exported DOCX. */
+.superdoc-canvas .ts-sdt::after {
+  content: none !important;
+}
 .superdoc-canvas .ts-sdt>.ts-sdt-label {
+  /* The engine measures line geometry WITHOUT the chip, so an in-flow chip
+     shifts the value's runs and overlaps text (the layout is width-fixed).
+     Anchor the chip out of flow at the wrapper's right edge instead — it
+     can't move the value, and the wrapper is position:relative. */
+  position: absolute !important;
+  left: calc(100% - 2px);
+  top: 0;
+  inset-block: auto;
+  bottom: auto;
   display: inline-flex !important;
+  height: auto !important;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+  margin: -2px 0 0 2px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #dbe8fd !important;
+  color: #1a4fc0 !important;
+  font: 600 9px/12px sans-serif !important;
+  border: 0 !important;
+  opacity: 1;
+  /* Behind the cell's text, not above it: selection highlight and edited
+     values paint over the chip instead of disappearing behind it. The chip
+     is still visible over the (ancestor-painted) cell background because
+     the position:relative wrapper has no background of its own. */
+  z-index: -1;
+  /* contenteditable=false chip would swallow caret clicks — pass through. */
+  pointer-events: none;
+}
+.superdoc-canvas .ts-sdt>.ts-sdt-label::before {
+  display: none;
 }
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
 .docx-preview p {
