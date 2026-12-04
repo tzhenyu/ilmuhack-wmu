@@ -99,16 +99,16 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>Sign in</CardTitle>
+    <Card className="w-full max-w-sm shadow-lg shadow-primary/5">
+      <CardHeader className="items-center text-center">
+        <CardTitle className="text-lg">Sign in</CardTitle>
         <CardDescription>
           Sign in to your account to continue
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form onSubmit={handleEmailSignIn} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
@@ -119,7 +119,7 @@ export function LoginForm() {
               required
             />
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
@@ -129,12 +129,13 @@ export function LoginForm() {
               required
             />
           </div>
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" className="mt-1" disabled={loading}>
             {loading ? "Signing in..." : "Sign in"}
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
+            className="text-muted-foreground"
             disabled={loading}
             onClick={handleEmailSignUp}
           >
@@ -156,7 +157,11 @@ export function LoginForm() {
           Continue with Google
         </Button>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="rounded-md bg-destructive/10 px-3 py-2 text-center text-sm text-destructive">
+            {error}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

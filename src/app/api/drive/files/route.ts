@@ -5,7 +5,7 @@ import { getGoogleAccessToken } from "@/lib/google/drive";
 export async function GET() {
   const token = await getGoogleAccessToken();
   if (!token) {
-    return NextResponse.json({ error: "No Google token in session" }, { status: 401 });
+    return NextResponse.json({ error: "Google Drive is not connected. Reconnect Google Drive and try again." }, { status: 401 });
   }
 
   const params = new URLSearchParams({

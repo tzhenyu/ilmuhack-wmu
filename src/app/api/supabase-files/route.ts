@@ -70,11 +70,6 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    // Short private cache: repeat navigations are served from the browser
-    // cache, then revalidated in the background (stale-while-revalidate).
-    headers: {
-      "Cache-Control": "private, max-age=15, stale-while-revalidate=60",
-    },
     files: (files ?? [])
       .filter(
       (file) =>
@@ -147,6 +142,7 @@ export async function POST(request: Request) {
   }
 
   if (body?.type === "folder") {
+    if (!body.name?.trim() || /[\/\\]/.test(rawName) || [".","..",".placeholder"].includes(rawName)) return NextResponse.json({ error: "Invalid folder name" }, { status: 400 });
     const objectPath = `${prefix}${basePath ? `${basePath}/` : ""}${rawName}/.placeholder`;
     const { error } = await supabase.storage
       .from(bucket)
@@ -238,9 +234,9 @@ async function handleRename(
   const parentPath = relSource.split("/").slice(0, -1).join("/");
   // Keep a .docx extension on documents, like createFromTemplate does.
   const isDocx = sourcePath.toLowerCase().endsWith(".docx");
-  const safeName = isDocx && !newName.toLowerCase().endsWith(".docx")
-    ? `${newName}.docx`
-    : newName;
+  if (/[\/\\]/.test(newName) || [".","..",".placeholder"].includes(newName)) return NextResponse.json({ error: "Invalid name" }, { status: 400 });
+  const extension = isDocx ? ".docx" : sourcePath.toLowerCase().endsWith(".pdf") ? ".pdf" : "";
+  const safeName = extension && !newName.toLowerCase().endsWith(extension) ? `${newName}${extension}` : newName;
   const target = inUser(`${parentPath ? `${parentPath}/` : ""}${safeName}`);
 
   if (target === sourcePath) {
@@ -324,9 +320,8 @@ async function copyObject(
   from: string,
   to: string,
 ) {
-  const { data: entries } = await supabase.storage.from(bucket).list(from);
-  if (entries && entries.length > 0) {
-    // A folder: copy children first, then the marker.
+  const entries = await listAllObjects(supabase, bucket, from);
+  if (entries.length > 0) {
     for (const entry of entries) {
       await copyObject(supabase, bucket, `${from}/${entry.name}`, `${to}/${entry.name}`);
     }
@@ -336,9 +331,19 @@ async function copyObject(
   const { data: blob, error } = await supabase.storage.from(bucket).download(from);
   if (error) throw new Error(error.message);
   const { error: uploadError } = await supabase.storage.from(bucket).upload(to, blob, {
-    upsert: true,
+    upsert: false,
   });
   if (uploadError) throw new Error(uploadError.message);
+}
+
+async function listAllObjects(supabase: Awaited<ReturnType<typeof createClient>>, bucket: string, path: string) {
+  const entries: { name: string; metadata?: unknown }[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await supabase.storage.from(bucket).list(path, { limit: 100, offset });
+    if (error) throw new Error(error.message);
+    entries.push(...(data ?? []));
+    if (!data || data.length < 100) return entries;
+  }
 }
 
 /** Remove an object plus anything stored inside it. */
@@ -347,10 +352,12 @@ async function removePath(
   bucket: string,
   path: string,
 ) {
-  const { data: children } = await supabase.storage.from(bucket).list(path);
-  const childPaths = (children ?? []).map((child) => `${path}/${child.name}`);
-  const targets = childPaths.length > 0 ? [...childPaths, path] : [path];
-  const { error } = await supabase.storage.from(bucket).remove(targets);
+  const children = await listAllObjects(supabase, bucket, path);
+  if (children.length) {
+    for (const child of children) await removePath(supabase, bucket, `${path}/${child.name}`);
+    return;
+  }
+  const { error } = await supabase.storage.from(bucket).remove([path]);
   if (error) throw new Error(error.message);
 }
 
