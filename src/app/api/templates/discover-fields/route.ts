@@ -36,7 +36,7 @@ const fieldSchema = z.object({
   placeholder: z
     .string()
     .describe(
-      "The EXACT verbatim VALUE text from the document (character-for-character) that this field's answer should replace. Never a heading, label or invented text; single line, well under 120 characters.",
+      "The EXACT verbatim text from the document (character-for-character) that this field's answer should replace. Usually the VALUE, but when a label sits on its own with an empty answer slot (e.g. a line reading 'DATE :'), quote the label line itself. Never invented text, never a section heading. For a multi-line block such as a name-and-address, join its lines with real newlines. At most 6 lines and 300 characters.",
     ),
 });
 
@@ -57,27 +57,58 @@ function looksLikeHeadingOrLabel(span: string): boolean {
 const LLM_SYSTEM = `You discover FORM FIELDS inside a document's plain text.
 The text preserves table structure: each table row is one line whose cells
 are joined by " | " — usually "key | value".
+Documents come in two shapes, and you must handle BOTH:
+
+1. FORM / TABLE documents: rows read "Label | Value". For every distinct
+   form key, return one entry quoting the value.
+2. LETTER documents (letters, notices, cover letters): there are no table
+   rows, but the letter head and body still carry fillable slots:
+   - the sender's name and address block at the very top (sender_name,
+     sender_address). In a personal letter the top block IS the sender —
+     even if the body later mentions the same person in another role
+     ("I, <same name>, being a Secretary of …"), reuse sender_name rather
+     than inventing a second field for the same identity,
+   - a "DATE :" (or "Date:") line whose answer was left blank — quote the
+     whole line "DATE :" as the placeholder for a date field,
+   - the recipient block: the company name is the line containing a company
+     suffix / registration number ("BESERMAS CORPORATION SDN. BHD.
+     (516391-M)") — quote only that line for company_name (without the
+     parenthesised old registration number; that is registration_number's
+     value). "THE BOARD OF DIRECTORS," or "Dear Sir," is the ADDRESSEE /
+     salutation, never the company name. The company's address lines under
+     the name are company_address (one multi-line block),
+   - inline values in the body: "I, Ting Hie Ping ( IC NO. 581212-13-5360 )"
+     yields receiver_name for the person's name and ic_no for the number;
+     a stated new address yields a new_address field for that address text.
+
 For every distinct form key the document asks for, return one entry:
-- key: a snake_case field name derived from the row LABEL (e.g.
-  "Nominal Value of Shares" -> nominal_share_value). lowercase letters,
+- key: a snake_case field name derived from the LABEL (e.g.
+  "Nominal Value of Shares" -> nominal_share_value; "DATE :" -> date;
+  the recipient company block -> company_name). lowercase letters,
   digits and underscores only. Never derive it from the value.
 - alias: the human-readable label as the document prints it.
-- placeholder: the EXACT verbatim VALUE from the document — the text that
-  filling this field should replace.
+- placeholder: the EXACT verbatim text from the document — the text that
+  filling this field should replace. Character-for-character, including
+  punctuation and capitalisation. Never invent, complete or reformat text.
 Rules:
-- Quote the value character-for-character, including punctuation and
-  capitalisation. Never invent, complete or reformat text.
-- Quote the VALUE only — never a heading, section title or field label.
-  "[1] Nature of Business" is a heading; "Wholesale of construction
-  materials" could be its value. Likewise "Telephone number", "Postcode",
-  "State" are labels; "0128310727" or "SARAWAK" could be values.
-- A row with a key but no value (empty cell, dashes, blank underscores) has
-  no placeholder — omit it unless the document shows a real value somewhere.
+- Quote a VALUE when the document shows one ("Wholesale of construction
+  materials", "0128310727"). Quote the LABEL LINE itself when the answer
+  slot is empty ("DATE :" with nothing after it) — filling that field then
+  replaces the label with the answer, which is what the user wants.
+- A multi-line block (name + address) is ONE field: join its lines with
+  real newline characters, exactly as they appear, up to 6 lines / 300
+  characters. Don't compress the block to its first line unless only that
+  line is the value.
+- Quote the value text only — never a section heading. "[1] Nature of
+  Business" is a heading; "Telephone number", "Postcode", "State" are
+  labels; "SARAWAK" could be a value.
+- A row with a key and an empty/dash/underscore cell has no placeholder —
+  omit it (but an empty "DATE :" line IS fillable, see above).
 - Precision beats coverage. Only return keys the document actually asks
-  about, and only with a value you can actually locate. A wrong field
-  corrupts the template; an omitted one costs nothing.
-- Keep each placeholder single-line and short — a name, number or address
-  line, never a whole sentence, never across a line break.
+  about, and only with a placeholder you can actually locate verbatim. A
+  wrong field corrupts the template; an omitted one costs nothing.
+- Keep single-line placeholders short — a name, number or address line,
+  never a whole sentence.
 - Registration numbers need care: a document often prints the current
   registration number followed by the old one in parentheses, e.g.
   "202501026104 (1627517 M)". There, quote only "202501026104" for the
@@ -170,16 +201,24 @@ export async function POST(req: Request) {
       const tag = f.key.trim();
       // snake_case shape — invented camelCase/spaced tags would be unfillable.
       if (!/^[a-z][a-z0-9_]*$/.test(tag) || tag.length > 40) continue;
-      // Single-line and short enough for the editor's query.match to find,
-      // verbatim in the converted text, and not a heading/label.
-      if (/\s{2,}|\n/.test(f.placeholder) || f.placeholder.length > 120) continue;
-      if (looksLikeHeadingOrLabel(f.placeholder)) continue;
-      if (!text.includes(f.placeholder)) continue;
-      if (usedSpans.has(f.placeholder) || usedTags.has(tag)) continue;
-      usedSpans.add(f.placeholder);
+      const placeholder = f.placeholder.replace(/\r/g, "");
+      const isBlock = placeholder.includes("\n");
+      // Single-line spans stay short; multi-line blocks (name+address) get a
+      // larger budget but are still capped so the editor's match can't choke.
+      if (isBlock) {
+        if (placeholder.split("\n").length > 6 || placeholder.length > 300)
+          continue;
+      } else {
+        if (/\s{2,}/.test(placeholder) || placeholder.length > 120) continue;
+      }
+      // Verbatim in the converted text, and not a heading/label.
+      if (looksLikeHeadingOrLabel(placeholder)) continue;
+      if (!text.includes(placeholder)) continue;
+      if (usedSpans.has(placeholder) || usedTags.has(tag)) continue;
+      usedSpans.add(placeholder);
       usedTags.add(tag);
       const alias = f.alias.replace(/\s+/g, " ").trim() || tag;
-      fields.push({ tag, alias, patterns: [f.placeholder] });
+      fields.push({ tag, alias, patterns: [placeholder] });
     }
     return NextResponse.json({
       isTemplate: fields.length > 0,

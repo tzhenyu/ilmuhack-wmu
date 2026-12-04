@@ -233,7 +233,20 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         continue;
       }
       let matches: Array<Record<string, any>> = [];
+      const candidates: string[] = [];
       for (const pattern of patterns) {
+        candidates.push(pattern);
+        // A multi-line block (name+address) may not match the editor's text
+        // model — degrade to its first line, which is still the right span.
+        if (pattern.includes("\n")) {
+          const firstLine = pattern
+            .split("\n")
+            .map((l) => l.trim())
+            .find(Boolean);
+          if (firstLine) candidates.push(firstLine);
+        }
+      }
+      for (const pattern of candidates) {
         try {
           const result = await doc.query.match({
             select: { type: "text", pattern, caseSensitive: true },
@@ -248,7 +261,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       if (matches.length === 0) {
         // Case-insensitive retry with the first pattern — profile values may
         // be cased differently in the document.
-        const first = patterns[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const first = candidates[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         try {
           const result = await doc.query.match({
             select: { type: "text", pattern: first, mode: "regex" },
@@ -263,9 +276,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         notFound += 1;
         continue;
       }
-      for (const match of matches) {
+      // One field = one span: wrap only the first match. Wrapping every
+      // occurrence produced duplicate pills when the same text (e.g. the
+      // sender's address) appears in both the letterhead and the body.
+      const match = matches[0];
+      {
         const target = match?.target ?? null;
-        if (!target) continue;
+        if (!target) {
+          notFound += 1;
+          continue;
+        }
         await doc.create.contentControl({
           kind: "inline",
           controlType: "text",
