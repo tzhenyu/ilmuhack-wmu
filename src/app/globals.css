@@ -160,21 +160,29 @@
   margin-inline: auto;
   border: 1px solid #dadce0 !important;
 }
-/* Always show template-field labels: the docx-engine stylesheet hides the
-   ts-sdt-label chip unless the control is hovered (.ts-sdt:hover>.ts-sdt-label).
-   The engine positions the chip absolutely above the field with no width cap,
-   so a long alias spills across neighbouring table cells — cap it and
-   truncate with an ellipsis instead. */
+/* Template-field labels. The engine's own chip (.ts-sdt-label) floats
+   absolutely above each field, so table cells clip it to a 2px sliver —
+   hide it and render the alias inline instead, from the data-sdt-alias
+   attribute the engine stamps on every inline control. Generated content
+   is visual-only: it never reaches the exported DOCX. */
 .superdoc-canvas .ts-sdt>.ts-sdt-label {
-  display: inline-flex !important;
-  max-width: 220px;
+  display: none !important;
+}
+.superdoc-canvas .ts-sdt[data-sdt-alias]::after {
+  content: attr(data-sdt-alias);
+  display: inline-block;
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.85;
-}
-.superdoc-canvas .ts-sdt>.ts-sdt-label:hover {
-  opacity: 1;
+  vertical-align: super;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #629be7;
+  color: #fff;
+  font: 10px/14px sans-serif;
+  opacity: 0.9;
 }
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
 .docx-preview p {
