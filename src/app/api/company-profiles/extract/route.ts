@@ -92,14 +92,14 @@ const extractionSchema = z.object({
     z
       .string()
       .describe(
-        "The company's OLD/previous registration number, only if the document distinguishes it from the current one.",
+        "The company's OLD/previous registration number (e.g. the bracketed 934369-T in \"201101006232(934369-T)\"). Only if the document distinguishes it from the current one.",
       ),
   ),
   new_company_reg_no: fact(
     z
       .string()
       .describe(
-        "The company's CURRENT registration number exactly as printed (the old number goes in old_company_reg_no, never here).",
+        "The company's CURRENT registration number — in SSM printouts the bracketed suffix after the number is the OLD one, not part of it (\"201101006232(934369-T)\" means current 201101006232, old 934369-T); also do not include any other company's number printed here.",
       ),
   ),
   incorporation_date: fact(
@@ -384,6 +384,19 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 const isNoneRow = (name: string | null | undefined) =>
   /^\s*(null|unknown|none|nil|n\/a|-|—)?\s*$/i.test(name ?? "");
 
+// SSM printouts write the registration number as new(old), e.g.
+// "201101006232(934369-T)" or "202501026104 (1627517 M)". The LLM files the
+// whole compound string under one field; split it so the current number is
+// clean and the bracketed one lands in old_company_reg_no.
+function splitRegNo(
+  reg: unknown,
+): { new_company_reg_no: string | null; old_company_reg_no: string | null } {
+  const s = typeof reg === "string" ? reg.trim() : "";
+  const m = s.match(/^(\S+?)\s*[({[]\s*([^)}\]]+?)\s*[)}\]]$/i);
+  if (!m) return { new_company_reg_no: s || null, old_company_reg_no: null };
+  return { new_company_reg_no: m[1], old_company_reg_no: m[2] };
+}
+
 // Junk business-nature rows the LLM emits despite the schema instructions:
 // echoed field descriptions from the extraction prompt ("Date when the
 // company name was last changed…"), field names in the `no` slot
@@ -558,11 +571,25 @@ async function extractForCompany(
         key === "auditors" ||
         key === "beneficial_owners" ||
         key === "business_nature" ||
-        key === "is_profile_document"
+        key === "is_profile_document" ||
+        // Split into the two reg-no fields below instead of merging raw.
+        key === "old_company_reg_no" ||
+        key === "new_company_reg_no"
       ) {
         continue;
       }
       mergeFact(profile, key, sanitizeFact(key, object[key]));
+    }
+    // Normalize SSM new(old) compound registration numbers into the two
+    // fields before the scalar facts are considered final.
+    for (const key of ["old_company_reg_no", "new_company_reg_no"] as const) {
+      if (object[key]?.value == null) continue;
+      const split = splitRegNo(object[key]!.value);
+      const src = object[key]!.source;
+      if (split.new_company_reg_no)
+        mergeFact(profile, "new_company_reg_no", { value: split.new_company_reg_no, source: src });
+      if (split.old_company_reg_no)
+        mergeFact(profile, "old_company_reg_no", { value: split.old_company_reg_no, source: src });
     }
     const officers = object.officers.filter((o) => !isNoneRow(o.name));
     if (officers.length) {
