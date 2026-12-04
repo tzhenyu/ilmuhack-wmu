@@ -160,20 +160,22 @@
   margin-inline: auto;
   border: 1px solid #dadce0 !important;
 }
-/* Template-field labels. The engine draws an absolutely-positioned frame via
-   .ts-sdt::after (inset:0) that table cells clip to a sliver, and hides its
-   label chip unless hovered. Hide the chip, turn the ::after frame into an
-   inline pill carrying the alias (the engine stamps data-sdt-alias on every
-   inline control), and restore the frame on hover. Generated content is
-   visual-only: it never reaches the exported DOCX. */
-.superdoc-canvas .ts-sdt>.ts-sdt-label {
-  display: none !important;
+/* Template-field labels. The engine paints an absolutely-positioned frame on
+   .ts-sdt::after (clipped to slivers inside table cells) and hides its label
+   chip (.ts-sdt-label, a real child span holding the alias text) unless
+   hovered. Kill the frame, and turn the label child into a static inline
+   pill that flows after the value inside the cell. The chip's text comes
+   from the engine (alias), so no generated content is involved and nothing
+   extra reaches the exported DOCX. */
+.superdoc-canvas .ts-sdt::after {
+  content: none !important;
 }
-.superdoc-canvas .ts-sdt[data-sdt-alias]::after {
-  content: attr(data-sdt-alias);
-  position: static;
-  inset: auto;
-  display: inline-block;
+.superdoc-canvas .ts-sdt>.ts-sdt-label {
+  position: static !important;
+  inset: auto !important;
+  bottom: auto !important;
+  display: inline-flex !important;
+  height: auto !important;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -186,11 +188,7 @@
   color: #fff;
   font: 10px/14px sans-serif;
   border: 0;
-  pointer-events: auto;
   opacity: 0.9;
-}
-.superdoc-canvas .ts-sdt:hover::after {
-  outline: 1px solid #629be7;
 }
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
 .docx-preview p {
