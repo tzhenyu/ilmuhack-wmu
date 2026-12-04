@@ -162,6 +162,37 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [clearAutosaveTimer]);
 
+  // Double-click inside a template field selects the WHOLE field content.
+  // The browser's native double-click only selects a word; preventing it and
+  // setting a DOM range over the .ts-sdt children (minus the label chip)
+  // lets ProseMirror sync that range into an editor text selection.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onDblClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const sdt = target?.closest?.(".ts-sdt");
+      if (!sdt || !sdt.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const nodes = Array.from(sdt.childNodes).filter((node) => {
+        if (node instanceof HTMLElement && node.classList.contains("ts-sdt-label"))
+          return false;
+        return node.textContent != null && node.textContent.trim() !== "";
+      });
+      if (nodes.length === 0) return;
+      const range = document.createRange();
+      range.setStartBefore(nodes[0]);
+      range.setEndAfter(nodes[nodes.length - 1]);
+      const selection = window.getSelection();
+      if (!selection) return;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    container.addEventListener("dblclick", onDblClick);
+    return () => container.removeEventListener("dblclick", onDblClick);
+  }, []);
+
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc?.contentControls) return;

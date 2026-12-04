@@ -195,7 +195,11 @@
   font: 600 9px/12px sans-serif !important;
   border: 0 !important;
   opacity: 1;
-  z-index: 60;
+  /* Behind the cell's text, not above it: selection highlight and edited
+     values paint over the chip instead of disappearing behind it. The chip
+     is still visible over the (ancestor-painted) cell background because
+     the position:relative wrapper has no background of its own. */
+  z-index: -1;
   /* contenteditable=false chip would swallow caret clicks — pass through. */
   pointer-events: none;
 }
