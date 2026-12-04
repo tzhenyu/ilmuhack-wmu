@@ -23,4 +23,9 @@ describe("htmlToDiscoveryText", () => {
     const html = `<table><tr><td></td><td> </td></tr><tr><td>GST No.</td><td>M1234567</td></tr></table>`;
     expect(htmlToDiscoveryText(html)).toBe("GST No. | M1234567");
   });
+
+  it("decodes nbsp and numeric entities to real characters", () => {
+    const html = `<p>ACME&nbsp;CO &#8211; Branch</p>`;
+    expect(htmlToDiscoveryText(html)).toBe("ACME\u00a0CO – Branch");
+  });
 });

@@ -112,6 +112,7 @@ export async function POST(req: Request) {
     .select("content_html, status")
     .eq("bucket", "documents")
     .eq("path", relPath)
+    .eq("user_id", uid)
     .maybeSingle();
 
   if (row?.status === "ready" && row.content_html) {
