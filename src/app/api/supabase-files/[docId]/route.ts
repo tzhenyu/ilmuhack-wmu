@@ -88,29 +88,44 @@ export async function PUT(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   const { docId } = await params;
   const supabase = await createClient();
-  const resolved = await resolveUserPath(supabase, decodeURIComponent(docId));
+  const searchParams = new URL(request.url).searchParams;
+  const raw = searchParams.get("path") ?? decodeURIComponent(docId);
+  const resolved = await resolveUserPath(supabase, raw);
   if (!resolved) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
 
-  const searchParams = new URL(request.url).searchParams;
   const bucket = searchParams.get("bucket") ?? "documents";
-  // The client may send the path via `?path=` (slashes don't survive Next.js
-  // dynamic segments) or via the docId segment — resolveUserPath handles both
-  // by re-prefixing the user's folder. The user folder itself is listed
-  // directly below, so per-user RLS is enforced regardless of input form.
-  const path = resolved.path;
-  const { uid } = resolved;
+  const { uid, path } = resolved;
+  if (!path.startsWith(`${uid}/`) || path === `${uid}/` || path.split("/").some(part => part === "." || part === "..")) return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
 
-  // For folders, also remove anything stored inside (recursive delete).
-  const { data: children } = await supabase.storage.from(bucket).list(path);
-  const childPaths = (children ?? []).map((child) => `${path}/${child.name}`);
-
-  const targets = childPaths.length > 0 ? [...childPaths, path] : [path];
-  const { error } = await supabase.storage.from(bucket).remove(targets);
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  // Storage folders are virtual. Collect actual objects (including markers)
+  // before removing anything; a failed listing must not be treated as empty.
+  async function collectObjects(objectPath: string): Promise<string[]> {
+    const entries: { name: string; metadata?: unknown }[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const { data, error } = await supabase.storage.from(bucket).list(objectPath, { limit: 100, offset });
+      if (error) throw new Error(error.message);
+      entries.push(...(data ?? []));
+      if (!data || data.length < 100) break;
+    }
+    if (!entries.length) return [objectPath];
+    const objects: string[] = [];
+    for (const child of entries) {
+      const childPath = `${objectPath}/${child.name}`;
+      if (child.metadata) objects.push(childPath);
+      else objects.push(...await collectObjects(childPath));
+    }
+    return objects;
   }
+  let targets: string[];
+  try {
+    targets = await collectObjects(path);
+    for (let offset = 0; offset < targets.length; offset += 100) {
+      const { error } = await supabase.storage.from(bucket).remove(targets.slice(offset, offset + 100));
+      if (error) throw new Error(error.message);
+    }
+  } catch (err) { return NextResponse.json({ error: err instanceof Error ? err.message : "Delete failed" }, { status: 500 }); }
 
   // Also remove the extracted-text rows (public.doc_contents) and any change
   // events sourced from the deleted paths, so no orphaned rows are left

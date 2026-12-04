@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { DriveEditorLoader } from "@/components/drive-editor-loader";
 import { createClient } from "@/lib/supabase/server";
-
-type DocSource = "drive" | "supabase";
 
 async function EditorWithAuth({
   params,
@@ -12,6 +11,9 @@ async function EditorWithAuth({
   params: Promise<{ docId: string }>;
   searchParams: Promise<{ source?: string; template?: string; path?: string }>;
 }) {
+  // Authentication and editor rendering require an actual incoming request.
+  await connection();
+
   // Object paths contain slashes; Next.js mangles %2F in dynamic segments,
   // so the listing links pass the path via the `path` query param instead.
   const { docId } = await params;
@@ -34,7 +36,7 @@ export default function EditorPage({
   searchParams,
 }: {
   params: Promise<{ docId: string }>;
-  searchParams: Promise<{ source?: string; template?: string }>;
+  searchParams: Promise<{ source?: string; template?: string; path?: string }>;
 }) {
   return (
     <div className="h-screen">
