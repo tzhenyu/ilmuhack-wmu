@@ -255,6 +255,56 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // document becomes a template reusable for any company.
   const [schemaLabelBusy, setSchemaLabelBusy] = useState(false);
 
+  // Open-ended discovery: like handleSchemaLabel, but the server proposes
+  // whatever key/value pairs the document itself asks for (not just the
+  // fixed company-profile schema), and the same apply step wraps each
+  // discovered span as a tagged content control.
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+
+  async function handleDiscoverFields() {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || discoverBusy) return;
+    setDiscoverBusy(true);
+    setFieldNotice("Discovering fields with AI…");
+    try {
+      const res = await fetch("/api/templates/discover-fields", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: docId }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        isTemplate?: boolean;
+        fields?: { tag: string; alias: string; patterns: string[] }[];
+        skipped?: number;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setFieldNotice(data?.error ?? "Field discovery failed.");
+        return;
+      }
+      const suggested = data?.fields ?? [];
+      if (suggested.length === 0) {
+        setFieldNotice("No form fields detected in this document.");
+        return;
+      }
+
+      const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
+      await refreshFields();
+      markDirty();
+      const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
+      if (notFound > 0) parts.push(`${notFound} not found in the document`);
+      if ((data?.skipped ?? 0) > 0)
+        parts.push(`${data?.skipped} suggestions rejected`);
+      setFieldNotice(parts.join(" · "));
+    } catch (err) {
+      setFieldNotice(
+        err instanceof Error ? err.message : "Field discovery failed.",
+      );
+    } finally {
+      setDiscoverBusy(false);
+    }
+  }
+
   async function handleSchemaLabel() {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || schemaLabelBusy) return;
@@ -910,6 +960,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               >
                 <Sparkles className="size-3.5" />
                 {schemaLabelBusy ? "Detecting…" : "Auto-detect fields"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleDiscoverFields()}
+                disabled={status !== "ready" || discoverBusy || schemaLabelBusy}
+                className="gap-1.5 rounded-full"
+                title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
+              >
+                <Sparkles className="size-3.5" />
+                {discoverBusy ? "Discovering…" : "Discover fields"}
               </Button>
               <Select
                 value={profileKey}
