@@ -66,11 +66,13 @@ function MenuItem({
     <MenuPrimitive.Item
       data-slot="menu-item"
       className={cn(
-        "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+        "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm text-popover-foreground outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-muted data-highlighted:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </MenuPrimitive.Item>
   )
 }
 
@@ -107,6 +109,7 @@ function MenuDropdownButton({
   contentClassName,
   contentAlign = "start",
   children,
+  "aria-label": ariaLabel,
   ...props
 }: MenuPrimitive.Trigger.Props & {
   label: React.ReactNode
@@ -117,6 +120,7 @@ function MenuDropdownButton({
   return (
     <Menu {...props}>
       <MenuTrigger
+        aria-label={ariaLabel}
         className={cn(
           "group/menu-btn inline-flex items-center justify-between gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-all outline-none select-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-primary/90 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
           className

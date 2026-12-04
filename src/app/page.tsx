@@ -19,21 +19,17 @@ async function AuthenticatedHome() {
   return (
     <>
       <header
-        className="flex items-center justify-between px-4 py-2.5 text-white"
-        style={{
-          background:
-            "linear-gradient(90deg, #1D356D 0%, #52366F 45%, #86396E 75%, #C23E73 100%)",
-        }}
+        className="flex h-14 shrink-0 items-center justify-between border-b bg-card px-4 sm:px-6"
       >
-        <span className="text-sm font-semibold tracking-tight">ILMU Files</span>
+        <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> ILMU <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
         <div className="flex items-center gap-3">
           <span
-            className="flex size-7 items-center justify-center rounded-full bg-white/20 text-xs font-medium text-white ring-1 ring-white/40"
+            className="flex size-7 items-center justify-center rounded-full bg-[#52366F] text-xs font-medium text-white ring-2 ring-[#52366F]/15"
             title={data.user.email ?? "User"}
           >
             {(data.user.email ?? "U").charAt(0).toUpperCase()}
           </span>
-          <span className="hidden text-sm text-white/85 sm:inline">
+          <span className="hidden text-sm text-muted-foreground sm:inline">
             {data.user.email}
           </span>
           <form action="/auth/signout" method="post">
@@ -41,7 +37,7 @@ async function AuthenticatedHome() {
               type="submit"
               variant="outline"
               size="sm"
-              className="border-white/40 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+              className="border-border text-primary hover:bg-muted"
             >
               Sign out
             </Button>
@@ -55,17 +51,13 @@ async function AuthenticatedHome() {
 
 export default function Home() {
   return (
-    <div className="flex h-screen flex-col bg-background font-sans">
+    <div className="flex h-dvh overflow-hidden flex-col bg-background font-sans">
       <Suspense
         fallback={
           <header
-            className="flex items-center justify-between px-4 py-2.5 text-white"
-            style={{
-              background:
-                "linear-gradient(90deg, #1D356D 0%, #52366F 45%, #86396E 75%, #C23E73 100%)",
-            }}
+            className="flex h-14 shrink-0 items-center justify-between border-b bg-card px-4 sm:px-6"
           >
-            <span className="text-sm font-semibold tracking-tight">ILMU Files</span>
+            <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> ILMU <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
           </header>
         }
       >

@@ -9,10 +9,10 @@ import { Bot, SendHorizonal, User } from "lucide-react";
 
 export function ChatDemo() {
   const chat = useChat();
-  const { messages, status, sendMessage } = chat;
+  const { messages, status, sendMessage, error, clearError } = chat;
 
   const [input, setInput] = useState("");
-  const disabled = status !== "ready";
+  const disabled = status === "submitted" || status === "streaming";
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Keep the newest message in view as the conversation grows.
@@ -23,22 +23,24 @@ export function ChatDemo() {
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!input.trim() || disabled) return;
-    sendMessage({ text: input });
+    if (error) clearError();
+    void sendMessage({ text: input.trim() });
     setInput("");
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-card">
-      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+    <div className="flex min-h-0 flex-1 flex-col rounded-xl border bg-card shadow-sm">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {messages.length === 0 && (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-            <div className="flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-[#1D356D] to-[#C23E73]">
+            <div className="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1D356D] to-[#52366F] shadow-md">
               <Bot className="size-5 text-white" />
             </div>
-            <p className="text-sm font-medium">Ask about your documents</p>
+            <p className="text-sm font-medium">How can I help?</p>
             <p className="max-w-[220px] text-xs text-muted-foreground">
-              The assistant can answer questions about your workspace files.
+              Chat with ILMU AI. Include the relevant text from your documents when asking questions.
             </p>
+            <div className="mt-4 grid w-full gap-2 text-left">{["Help me summarise a document", "Draft a professional email", "Explain a business concept"].map(prompt => <button type="button" key={prompt} onClick={() => setInput(prompt)} className="rounded-lg border bg-background p-3 text-xs text-primary transition-colors hover:bg-muted">{prompt}</button>)}</div>
           </div>
         )}
         {messages.map((message) => {
@@ -83,16 +85,17 @@ export function ChatDemo() {
             <span className="animate-pulse">Thinking…</span>
           </div>
         )}
+        {error && <div role="alert" className="rounded-lg border border-destructive/30 p-3 text-xs text-destructive">Unable to complete the request. {error.message}<button type="button" className="ml-2 underline" onClick={clearError}>Dismiss</button></div>}
       </div>
-      <form onSubmit={onSubmit} className="flex items-end gap-2 border-t p-2">
+      <form onSubmit={onSubmit} className="flex items-end gap-2 border-t p-3">
         <Textarea
           value={input}
-          placeholder="Type a message…"
+          placeholder="Ask about your files…"
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              onSubmit(event);
+              if (input.trim() && !disabled) { if (error) clearError(); void sendMessage({ text: input.trim() }); setInput(""); }
             }
           }}
           rows={1}

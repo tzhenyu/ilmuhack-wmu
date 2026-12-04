@@ -31,7 +31,7 @@ export async function POST(request: Request) {
 
   const token = await getGoogleAccessToken();
   if (!token) {
-    return NextResponse.json({ error: "No Google token in session" }, { status: 401 });
+    return NextResponse.json({ error: "Google Drive is not connected. Reconnect Google Drive and try again." }, { status: 401 });
   }
 
   const body = (await request.json().catch(() => null)) as {
@@ -43,33 +43,30 @@ export async function POST(request: Request) {
   const uid = data.user.id;
   // Every storage operation lands inside the user's own "{uid}/" prefix.
   const prefix = `${uid}/`;
+  const basePath = (body?.path ?? "").replace(/^\/+|\/+$/g, "").replace(new RegExp(`^${uid}/`), "");
+  if (basePath.split("/").some(part => part === ".." || part === "." || part.includes("\\"))) return NextResponse.json({ error: "Invalid destination" }, { status: 400 });
 
   // Names already in the bucket, so re-syncs don't duplicate or overwrite.
   const { data: existing } = await supabase.storage
     .from("documents")
     .list(prefix, { limit: 1000 });
-  const existingNames = new Set((existing ?? []).map((f) => f.name));
+  const existingNames = new Set((existing ?? []).map((f) => `${prefix}${f.name}`));
 
   let synced = 0;
   let skipped = 0;
   const errors: string[] = [];
 
   async function driveList(q: string) {
-    const params = new URLSearchParams({
-      pageSize: "100",
-      orderBy: "modifiedTime desc",
-      fields: "files(id,name,mimeType)",
-      q,
-    });
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
-    return ((await res.json()).files ?? []) as Array<{
-      id: string;
-      name: string;
-      mimeType: string;
-    }>;
+    const params = new URLSearchParams({ pageSize: "100", orderBy: "modifiedTime desc", fields: "nextPageToken,files(id,name,mimeType)", q });
+    const files: Array<{ id: string; name: string; mimeType: string }> = [];
+    do {
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
+      const data = await res.json();
+      files.push(...(data.files ?? []));
+      if (data.nextPageToken) params.set("pageToken", data.nextPageToken); else params.delete("pageToken");
+    } while (params.has("pageToken"));
+    return files;
   }
 
   async function uploadDoc(
@@ -80,9 +77,9 @@ export async function POST(request: Request) {
   ) {
     // Google Docs export as DOCX; everything else keeps its extension.
     const isGoogleDoc = mimeType === GOOGLE_DOC_MIME;
-    const fileName = isGoogleDoc
-      ? `${name.replace(/\.docx$/i, "")}.docx`
-      : name;
+    const safeName = name.replace(/[\/\\]/g, "_").trim();
+    const extension = mimeType === PDF_MIME ? ".pdf" : ".docx";
+    const fileName = safeName.toLowerCase().endsWith(extension) ? safeName : `${safeName || "Document"}${extension}`;
     const contentType = isGoogleDoc ? DOCX_MIME : mimeType;
     const target = `${prefix}${destPath ? `${destPath}/${fileName}` : fileName}`;
     if (existingNames.has(target)) {
@@ -106,6 +103,7 @@ export async function POST(request: Request) {
       .from("documents")
       .upload(target, bytes, { contentType, upsert: false });
     if (error) {
+      if (/exists|duplicate/i.test(error.message)) { skipped++; return; }
       errors.push(`${target}: upload failed (${error.message})`);
       return;
     }
@@ -134,22 +132,23 @@ export async function POST(request: Request) {
       );
       if (!metaRes.ok) throw new Error(`Drive metadata error: ${metaRes.status}`);
       const meta = await metaRes.json();
-      await uploadDoc(meta.name, meta.mimeType, body.docId, "");
+      if (![DOCX_MIME, PDF_MIME, GOOGLE_DOC_MIME].includes(meta.mimeType)) return NextResponse.json({ error: "Unsupported document type" }, { status: 415 });
+      await uploadDoc(meta.name, meta.mimeType, body.docId, basePath);
     } else if (body?.folderId) {
       // Folder import: the Drive folder itself becomes a Supabase folder
       // (marker + children) inside the user's scope, under `path` if given.
-      const basePath = body.path?.replace(/^\/+|\/+$/g, "") ?? "";
-      const rootName = body.name?.trim() || "Imported Folder";
+      const rootName = body.name?.replace(/[\/\\]/g, "_").trim() || "Imported Folder";
+      if ([".", "..", ".placeholder", "template"].includes(rootName)) return NextResponse.json({error:"Invalid import folder name"}, {status:400});
       const rootDest = basePath ? `${basePath}/${rootName}` : rootName;
       const rootMarker = `${prefix}${rootDest}/.placeholder`;
-      if (!existingNames.has(`${rootDest}/.placeholder`)) {
+      if (!existingNames.has(rootMarker)) {
         const { error } = await supabase.storage
           .from("documents")
           .upload(rootMarker, new Blob([]), { upsert: false });
         if (error && !error.message.includes("exists")) {
           throw new Error(`Folder create failed: ${error.message}`);
         }
-        existingNames.add(`${rootDest}/.placeholder`);
+        existingNames.add(rootMarker);
       }
 
       // Walk the Drive folder recursively, mirroring its structure.
@@ -163,7 +162,9 @@ export async function POST(request: Request) {
         );
         for (const child of children) {
           if (child.mimeType === DRIVE_FOLDER_MIME) {
-            const childDest = dest ? `${dest}/${child.name}` : child.name;
+            const childName = child.name.replace(/[\/\\]/g, "_").trim();
+            if (!childName || [".","..",".placeholder"].includes(childName)) { errors.push(`Unsupported folder name: ${child.name}`); continue; }
+            const childDest = dest ? `${dest}/${childName}` : childName;
             const marker = `${prefix}${childDest}/.placeholder`;
             if (!existingNames.has(marker) && !existingNames.has(childDest)) {
               const { error } = await supabase.storage
