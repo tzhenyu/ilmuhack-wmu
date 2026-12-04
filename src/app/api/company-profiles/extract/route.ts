@@ -195,8 +195,9 @@ const extractionSchema = z.object({
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Full name of the officer (director, secretary, manager) verbatim. Skip rows whose name is NONE or blank — they mean no officer is stated.",
+            "Full name of the officer (director, secretary, manager) verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no officer is stated.",
           ),
         ic_no: z
           .string()
@@ -218,8 +219,9 @@ const extractionSchema = z.object({
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Shareholder's full name verbatim. Skip rows whose name is NONE or blank — they mean no shareholder is stated.",
+            "Shareholder's full name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no shareholder is stated.",
           ),
         id_no: z.string().nullable().describe("NRIC/IC or company registration number of THIS shareholder."),
         shares: z
@@ -238,8 +240,9 @@ const extractionSchema = z.object({
         firm_no: z.string().nullable().describe("Audit firm's registration number, null if not stated."),
         name: z
           .string()
+          .nullable()
           .describe(
-            "Audit firm's name verbatim. Skip rows whose name is NONE or blank — they mean no auditor is stated.",
+            "Audit firm's name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no auditor is stated.",
           ),
         address: z.string().nullable().describe("Audit firm's address, null if not stated."),
         source: z.string().nullable(),
@@ -255,8 +258,9 @@ const extractionSchema = z.object({
       z.object({
         name: z
           .string()
+          .nullable()
           .describe(
-            "Beneficial owner's full name verbatim. Skip rows whose name is NONE or blank — they mean no beneficial owner is stated.",
+            "Beneficial owner's full name verbatim, null if the row has no name. Skip rows whose name is NONE or blank — they mean no beneficial owner is stated.",
           ),
         nric: z.string().nullable().describe("NRIC/IC or passport number of THIS beneficial owner."),
         nationality: z.string().nullable().describe("Nationality as stated."),
@@ -373,7 +377,7 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 // store it as a person/entity. Checked at merge time because the LLM can
 // still copy the row verbatim despite the schema instruction.
 const isNoneRow = (name: string | null | undefined) =>
-  !!name && /^\s*(none|nil|n\/a|-|—)\s*$/i.test(name);
+  /^\s*(null|unknown|none|nil|n\/a|-|—)?\s*$/i.test(name ?? "");
 
 function mergeFact(
   acc: Record<string, unknown>,
