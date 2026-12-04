@@ -183,12 +183,17 @@ const extractionSchema = z.object({
     .array(
       z.object({
         no: z.string().nullable().describe("Activity code/number (e.g. MSIC code), null if none."),
-        description: z.string().describe("The business activity description verbatim."),
+        description: z
+          .string()
+          .nullable()
+          .describe(
+            "The business activity description verbatim, null if the row has none. Never copy field names or descriptions from the extraction instructions into this list.",
+          ),
         source: z.string().nullable(),
       }),
     )
     .describe(
-      "The list of stated business activities — one entry per activity. Empty if the document lists none.",
+      "The list of stated business activities found in a 'nature of business' / 'business activities' section — one entry per activity, each with its own MSIC code if shown. Empty if the document has no such section. Do NOT put field names or descriptions from the extraction instructions here, do NOT put section headings or table headers here, and do NOT use the source field for reasoning.",
     ),
   officers: z
     .array(
@@ -378,6 +383,32 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 // still copy the row verbatim despite the schema instruction.
 const isNoneRow = (name: string | null | undefined) =>
   /^\s*(null|unknown|none|nil|n\/a|-|—)?\s*$/i.test(name ?? "");
+
+// Junk business-nature rows the LLM emits despite the schema instructions:
+// echoed field descriptions from the extraction prompt ("Date when the
+// company name was last changed…"), field names in the `no` slot
+// ("name_change_date"), its own reasoning pasted into `source`, section
+// headings ("PARTICULARS OF…"), table headers, and none-ish descriptions.
+const SECTION_HEADING_RE =
+  /^(particulars of|description of activities|nature of business\b.*:?\s*$)/i;
+
+function cleanBusinessNature(rows: Extraction["business_nature"]): Extraction["business_nature"] {
+  const schemaText = Object.entries(extractionSchema.shape)
+    .map(([key, f]) => key + " " + f.description)
+    .join(" | ")
+    .toLowerCase();
+  return (rows ?? []).filter((n) => {
+    const desc = (n.description ?? "").trim();
+    if (!desc || isNoneRow(desc)) return false;
+    if (SECTION_HEADING_RE.test(desc)) return false;
+    // `no` holding a schema field key, or source holding reasoning — both
+    // signs of a row echoing the extraction instructions rather than the
+    // document; drop rows whose description appears in the schema text.
+    if (/^[a-z_]+$/.test(n.no ?? "")) return false;
+    if (desc.length > 40 && schemaText.includes(desc.toLowerCase())) return false;
+    return true;
+  });
+}
 
 // Names from a declaration/lodger block are filing metadata, not auditors —
 // the LLM sometimes copies them into the auditors list when the document has
@@ -576,10 +607,11 @@ async function extractForCompany(
         })),
       ];
     }
-    if (object.business_nature?.length) {
+    const businessNature = cleanBusinessNature(object.business_nature);
+    if (businessNature.length) {
       profile.business_nature = [
         ...((profile.business_nature as never[]) ?? []),
-        ...object.business_nature.map((n) => ({ ...n, source: n.source ?? doc.path })),
+        ...businessNature.map((n) => ({ ...n, source: n.source ?? doc.path })),
       ];
     }
     processed.push(doc.path);
