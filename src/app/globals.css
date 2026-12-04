@@ -161,9 +161,20 @@
   border: 1px solid #dadce0 !important;
 }
 /* Always show template-field labels: the docx-engine stylesheet hides the
-   ts-sdt-label chip unless the control is hovered (.ts-sdt:hover>.ts-sdt-label) */
+   ts-sdt-label chip unless the control is hovered (.ts-sdt:hover>.ts-sdt-label).
+   The engine positions the chip absolutely above the field with no width cap,
+   so a long alias spills across neighbouring table cells — cap it and
+   truncate with an ellipsis instead. */
 .superdoc-canvas .ts-sdt>.ts-sdt-label {
   display: inline-flex !important;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.superdoc-canvas .ts-sdt>.ts-sdt-label:hover {
+  opacity: 1;
 }
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
 .docx-preview p {

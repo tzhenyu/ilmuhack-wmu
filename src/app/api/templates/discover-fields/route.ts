@@ -43,12 +43,12 @@ const fieldSchema = z.object({
 const llmSchema = z.object({ fields: z.array(fieldSchema) });
 
 // A span that reads like a section heading/field label rather than a value:
-// leading list/section numbers ("[1]", "1.", "(a)") or generic label words.
-// Duplicated from schema-label/route.ts (module-private there).
-const HEADING_RE =
-  /^\s*(\[\d+\]|\(\w+\)|\d+[\.\)]|\d+\s|section\s|part\s|item\s|no\.?\s)/i;
+// leading list/section numbers ("[1]", "(a)", "1."). Unlike schema-label's
+// version this does NOT reject bare "\d+ " prefixes — real values start with
+// numbers all the time in form documents ("06 JANUARY 2026", "12 Jalan …").
+const HEADING_RE = /^\s*(\[\d+\]|\(\w+\)|\d+[\.\)])/;
 const LABEL_WORDS =
-  /\b(nature of business|business nature|registered address|business address|company name|registration no|incorporation date|annual return|director|shareholder|auditor|beneficial owner|status|place of incorporation|company type|telephone|phone|fax|email|e-mail|webmail|website|postcode|post code|town|city|state|country|branch|branches|if any)\b/i;
+  /\b(nature of business|business nature|registered address|business address|company name|registration no|incorporation date|annual return|shareholder|beneficial owner|place of incorporation|company type|telephone|phone|fax|email|e-mail|webmail|website|postcode|post code|town|city|state|country|branch|branches|if any)\b/i;
 
 function looksLikeHeadingOrLabel(span: string): boolean {
   return HEADING_RE.test(span) || LABEL_WORDS.test(span);
