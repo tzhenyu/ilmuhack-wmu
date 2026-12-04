@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Markdown } from "@/components/markdown";
 import { cn } from "cn";
 import { Bot, SendHorizonal, User } from "lucide-react";
 
@@ -68,11 +69,24 @@ export function ChatDemo() {
                     : "rounded-tl-sm bg-muted text-foreground",
                 )}
               >
-                {message.parts
-                  .filter((part) => part.type === "text")
-                  .map((part, index) => (
-                    <span key={index}>{part.text}</span>
-                  ))}
+                {isUser
+                  ? message.parts
+                      .filter((part) => part.type === "text")
+                      .map((part, index) => <span key={index}>{part.text}</span>)
+                  : message.parts
+                      .filter((part) => part.type === "text")
+                      .map((part, index) => (
+                        <Markdown
+                          key={index}
+                          className={cn(
+                            isUser
+                              ? "[&_a]:text-white [&_strong]:text-white"
+                              : "[&_code]:bg-foreground/10",
+                          )}
+                        >
+                          {part.text}
+                        </Markdown>
+                      ))}
               </div>
             </div>
           );
