@@ -386,15 +386,34 @@ const isNoneRow = (name: string | null | undefined) =>
 
 // SSM printouts write the registration number as new(old), e.g.
 // "201101006232(934369-T)" or "202501026104 (1627517 M)". The LLM files the
-// whole compound string under one field; split it so the current number is
-// clean and the bracketed one lands in old_company_reg_no.
-function splitRegNo(
-  reg: unknown,
-): { new_company_reg_no: string | null; old_company_reg_no: string | null } {
-  const s = typeof reg === "string" ? reg.trim() : "";
-  const m = s.match(/^(\S+?)\s*[({[]\s*([^)}\]]+?)\s*[)}\]]$/i);
-  if (!m) return { new_company_reg_no: s || null, old_company_reg_no: null };
-  return { new_company_reg_no: m[1], old_company_reg_no: m[2] };
+// whole compound string under one field, or (worse) copies just the bracketed
+// old number as the current one. Normalize every candidate the model emits,
+// then classify by SSM format rules:
+//   new format (2016+): 12 digits, e.g. 201101006232, 202501026104
+//   old format (pre-2016): 7 digits + suffix, e.g. 934369-T, 1627517 M
+function normalizeRegNo(raw: {
+  value: unknown;
+  source: string | null;
+}): { new_company_reg_no: string | null; old_company_reg_no: string | null } {
+  const NEW = /^\d{12}$/;
+  const OLD = /^\d{6,7}[\s-]?[A-Z]$/i;
+  const s = typeof raw.value === "string" ? raw.value.trim() : "";
+  if (!s || isNoneRow(s)) return { new_company_reg_no: null, old_company_reg_no: null };
+  const m = s.match(/^(.+?)\s*[({[]\s*([^)}\]]+?)\s*[)}\]]$/);
+  if (!m) {
+    if (NEW.test(s)) return { new_company_reg_no: s, old_company_reg_no: null };
+    if (OLD.test(s)) return { new_company_reg_no: null, old_company_reg_no: s };
+    // Unrecognizable — keep as the new number only if it looks like a bare ID.
+    return /^[A-Z0-9-]{5,20}$/i.test(s) && s.includes("-")
+      ? { new_company_reg_no: null, old_company_reg_no: s }
+      : { new_company_reg_no: s, old_company_reg_no: null };
+  }
+  const a = m[1].trim();
+  const b = m[2].trim();
+  // New format is authoritative for the current number; the other part is old.
+  if (NEW.test(a)) return { new_company_reg_no: a, old_company_reg_no: b };
+  if (NEW.test(b)) return { new_company_reg_no: b, old_company_reg_no: a };
+  return { new_company_reg_no: a, old_company_reg_no: b };
 }
 
 // Junk business-nature rows the LLM emits despite the schema instructions:
@@ -572,7 +591,7 @@ async function extractForCompany(
         key === "beneficial_owners" ||
         key === "business_nature" ||
         key === "is_profile_document" ||
-        // Split into the two reg-no fields below instead of merging raw.
+        // Normalized across all documents below instead of merging raw.
         key === "old_company_reg_no" ||
         key === "new_company_reg_no"
       ) {
@@ -580,16 +599,18 @@ async function extractForCompany(
       }
       mergeFact(profile, key, sanitizeFact(key, object[key]));
     }
-    // Normalize SSM new(old) compound registration numbers into the two
-    // fields before the scalar facts are considered final.
+    // Normalize SSM registration numbers per document; finalize after the
+    // loop so a 12-digit new-format number from ANY document beats the
+    // misread bracket contents from another (first-writer-wins kept bad
+    // single-document reads).
     for (const key of ["old_company_reg_no", "new_company_reg_no"] as const) {
       if (object[key]?.value == null) continue;
-      const split = splitRegNo(object[key]!.value);
+      const norm = normalizeRegNo(object[key]!);
       const src = object[key]!.source;
-      if (split.new_company_reg_no)
-        mergeFact(profile, "new_company_reg_no", { value: split.new_company_reg_no, source: src });
-      if (split.old_company_reg_no)
-        mergeFact(profile, "old_company_reg_no", { value: split.old_company_reg_no, source: src });
+      if (norm.new_company_reg_no)
+        mergeFact(profile, "new_company_reg_no", { value: norm.new_company_reg_no, source: src });
+      if (norm.old_company_reg_no)
+        mergeFact(profile, "old_company_reg_no", { value: norm.old_company_reg_no, source: src });
     }
     const officers = object.officers.filter((o) => !isNoneRow(o.name));
     if (officers.length) {
@@ -649,6 +670,24 @@ async function extractForCompany(
     profile.company_name = company;
     delete profile.company_name_source;
     delete profile.company_name_source_date;
+  }
+
+  // Final reg-no sanity pass: the current number must be the 12-digit
+  // new-format one when any document saw such a value; the old-format
+  // number (7 digits + letter) never belongs in the new slot. Corrects
+  // runs where the model copied bracket contents as the current number.
+  {
+    const NEW = /^\d{12}$/;
+    const OLD = /^\d{6,7}[\s-]?[A-Z]$/i;
+    const cur = profile.new_company_reg_no as string | null;
+    const old = profile.old_company_reg_no as string | null;
+    if (cur && !NEW.test(cur) && OLD.test(cur) && old && NEW.test(old)) {
+      profile.new_company_reg_no = old;
+      profile.old_company_reg_no = cur;
+    } else if (cur && OLD.test(cur) && !old) {
+      profile.old_company_reg_no = cur;
+      profile.new_company_reg_no = null;
+    }
   }
 
   // One profile row per folder (folder = identity, not the reg. no.): find
