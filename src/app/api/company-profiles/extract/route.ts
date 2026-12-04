@@ -249,7 +249,7 @@ const extractionSchema = z.object({
       }),
     )
     .describe(
-      "Audit firm(s) for the current financial year (annual return Section D) — one entry per firm. Never also list them in officers.",
+      "Audit firm(s) for the current financial year (annual return Section D) — one entry per firm. Never also list them in officers. A document without an auditors section (e.g. a Section 14 application for registration) must return an EMPTY auditors array: the lodger, the prescribed body that lodged the filing, and persons named only in a declaration are NOT auditors.",
     ),
   // BO annexure of an annual return: legal owner == BO when the natural
   // person holds shares directly.
@@ -378,6 +378,23 @@ function buildPrompt(fileName: string, docDate: string | null, text: string) {
 // still copy the row verbatim despite the schema instruction.
 const isNoneRow = (name: string | null | undefined) =>
   /^\s*(null|unknown|none|nil|n\/a|-|—)?\s*$/i.test(name ?? "");
+
+// Names from a declaration/lodger block are filing metadata, not auditors —
+// the LLM sometimes copies them into the auditors list when the document has
+// no auditors section. Drop any auditor whose name matches a person named in
+// the document as director/officer/declarer/lodger.
+function dropPhantomAuditors(
+  auditors: { name: string | null; [k: string]: unknown }[],
+  knownPersons: { name: string | null }[],
+) {
+  const personNames = new Set(
+    knownPersons.map((o) => (o.name ?? "").trim().toLowerCase()).filter(Boolean),
+  );
+  return auditors.filter((a) => {
+    const n = (a.name ?? "").trim().toLowerCase();
+    return n && !personNames.has(n);
+  });
+}
 
 function mergeFact(
   acc: Record<string, unknown>,
@@ -536,7 +553,10 @@ async function extractForCompany(
         })),
       ];
     }
-    const auditors = object.auditors.filter((a) => !isNoneRow(a.name));
+    const auditors = dropPhantomAuditors(
+      object.auditors.filter((a) => !isNoneRow(a.name)),
+      [...(profile.officers as never[]), ...object.officers],
+    );
     if (auditors.length) {
       profile.auditors = [
         ...(profile.auditors as never[]),
