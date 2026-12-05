@@ -97,6 +97,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [profileKey, setProfileKey] = useState<string>("");
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  // True once the /api/company-profiles lookup has finished (or wasn't run).
+  const [profileSettled, setProfileSettled] = useState(false);
   const [showFields, setShowFields] = useState(true);
   // Sidebar tabs: "auto" = LLM-extracted profile fields, "custom" =
   // user-defined fields persisted in custom_profile_fields.
@@ -477,6 +479,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (source !== "supabase") {
       setCompany(null);
       setProfile(null);
+      setProfileSettled(true);
       return;
     }
     // docId may be the user-folder-prefixed object path ("{uid}/Co/file.docx")
@@ -488,9 +491,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (!first) {
       setCompany(null);
       setProfile(null);
+      setProfileSettled(true);
       return;
     }
     setCompany(first);
+    setProfileSettled(false);
     let cancelled = false;
     void (async () => {
       try {
@@ -502,12 +507,83 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         if (!cancelled) setProfile(data.profile ?? null);
       } catch {
         // Profile suggestions are optional; ignore fetch failures.
+      } finally {
+        if (!cancelled) setProfileSettled(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [docId, source]);
+
+  // Best stored value for a field tag: the company profile first (exact key),
+  // then the user's custom fields (case-insensitive label match).
+  const suggestionFor = useCallback(
+    (tag: string): string | null => {
+      const direct = profileValue(profile, tag);
+      if (direct?.trim()) return direct;
+      const lower = tag.trim().toLowerCase();
+      const match = customFields.find(
+        (f) => f.label.trim().toLowerCase() === lower,
+      );
+      return match?.value?.trim() ? match.value : null;
+    },
+    [profile, customFields],
+  );
+
+  // Auto-fill: once the document is open and the profile/custom fields are
+  // known, fill every template field whose tag matches a profile key or a
+  // custom-field label with the stored value — one pass per document open.
+  const autoFilledRef = useRef(false);
+  useEffect(() => {
+    if (status !== "ready") {
+      autoFilledRef.current = false;
+      return;
+    }
+    if (autoFilledRef.current || fieldBusy) return;
+    if (profile === null && customFields.length === 0) return;
+    // Wait until the profile lookup has settled so we don't fill from an
+    // empty profile before /api/company-profiles responds.
+    if (!profileSettled) return;
+
+    const pending = fields
+      .map((field) => {
+        const value = suggestionFor(field.tag);
+        return value && field.text.trim() !== value ? { tag: field.tag, value } : null;
+      })
+      .filter((x): x is { tag: string; value: string } => x !== null);
+    if (pending.length === 0) return;
+
+    autoFilledRef.current = true;
+    void (async () => {
+      const doc = superdocRef.current?.activeEditor?.doc;
+      if (!doc) return;
+      let filled = 0;
+      for (const { tag, value } of pending) {
+        try {
+          const matches = await doc.contentControls.selectByTag({ tag });
+          const items: Array<Record<string, any>> = Array.isArray(matches)
+            ? matches
+            : (matches?.items ?? []);
+          for (const item of items) {
+            const receipt = await doc.contentControls.replaceContent({
+              target: item.target,
+              content: value,
+              format: "text",
+              overrideContentLock: true,
+            });
+            if (!receipt || receipt.success !== false) filled += 1;
+          }
+        } catch {
+          // Skip fields that fail; the user can still fill them manually.
+        }
+      }
+      if (filled > 0) {
+        await refreshFields();
+        markDirty();
+      }
+    })();
+  }, [status, fields, profile, profileSettled, customFields, suggestionFor, company, source]);
 
   // Custom fields are global per user; fetch them once.
   useEffect(() => {
@@ -1034,18 +1110,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         }
                       }}
                     />
-                    {profileValue(profile, field.tag) ? (
+                    {suggestionFor(field.tag) && field.text.trim() !== suggestionFor(field.tag) ? (
                       <button
                         type="button"
                         className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
                         title="Fill with the value extracted from this company's files"
                         disabled={status !== "ready" || fieldBusy}
                         onClick={() =>
-                          void handleFillField(field.tag, profileValue(profile, field.tag) ?? "")
+                          void handleFillField(field.tag, suggestionFor(field.tag) ?? "")
                         }
                       >
                         <Sparkles className="size-3 shrink-0" />
-                        <span className="truncate">{profileValue(profile, field.tag)}</span>
+                        <span className="truncate">{suggestionFor(field.tag)}</span>
                       </button>
                     ) : null}
                   </div>
