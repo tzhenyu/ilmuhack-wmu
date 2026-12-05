@@ -172,16 +172,32 @@
 .superdoc-canvas .ts-sdt::after {
   content: none !important;
 }
+/* YOLO-style bounding box around the field value. The engine paints the
+   wrapper's border from these variables itself, so setting them beats any
+   cascade fight. line-height on the span tightens its inline box so the
+   bottom border hugs the text instead of the full (double-spaced) line. */
+.superdoc-canvas {
+  --sd-content-controls-custom-inline-border: 2px solid #2563eb;
+}
+.superdoc-canvas .ts-sdt {
+  border: 2px solid #2563eb !important;
+  line-height: 1.1 !important;
+}
 .superdoc-canvas .ts-sdt>.ts-sdt-label {
   /* The engine measures line geometry WITHOUT the chip, so an in-flow chip
      shifts the value's runs and overlaps text (the layout is width-fixed).
-     Anchor the chip out of flow at the wrapper's right edge instead — it
-     can't move the value, and the wrapper is position:relative. */
+     Anchor the chip out of flow instead — it can't move the value, and the
+     wrapper is position:relative. Here it straddles the box's top-left
+     border, like a detection-model label. */
   position: absolute !important;
-  left: calc(100% - 2px);
-  top: 0;
-  inset-block: auto;
-  bottom: auto;
+  left: -2px !important;
+  /* Sit the chip fully above the box: shift up by its own height, then 2px
+     down so its bottom edge is flush with the top border. !important beats
+     the engine stylesheet, which positions this chip via bottom/left. Don't
+     use the inset-block shorthand here — resetting it would also wipe top. */
+  top: 0 !important;
+  bottom: auto !important;
+  transform: translateY(calc(-100% + 2px));
   display: inline-flex !important;
   height: auto !important;
   max-width: 160px;
@@ -189,13 +205,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.2;
-  margin: -2px 0 0 2px;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: #dbe8fd !important;
-  color: #1a4fc0 !important;
-  font: 600 9px/12px sans-serif !important;
+  margin: 0;
+  /* YOLO-detection-label look: solid block, white bold text, sharp corners */
+  background: #2563eb !important;
+  color: #ffffff !important;
+  font: 700 8px/10px sans-serif !important;
+  letter-spacing: 0.02em;
   border: 0 !important;
+  border-radius: 2px !important;
+  padding: 1px 5px !important;
   opacity: 1;
   /* Behind the cell's text, not above it: selection highlight and edited
      values paint over the chip instead of disappearing behind it. The chip
