@@ -6,7 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, FileText, Sparkles, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Eye,
+  EyeOff,
+  FileText,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 
 type SuperDocInstance = {
@@ -31,6 +38,10 @@ type TemplateField = {
   alias: string;
   text: string;
   target: unknown;
+  // Value linked at discovery time to a company_profiles column — the
+  // first-choice fill for this field even when its tag doesn't match a
+  // profile key.
+  profileValue: string | null;
 };
 
 type CompanyProfile = Record<string, string | null>;
@@ -100,6 +111,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // True once the /api/company-profiles lookup has finished (or wasn't run).
   const [profileSettled, setProfileSettled] = useState(false);
   const [showFields, setShowFields] = useState(true);
+  // Toggles the YOLO-style field chrome (blue boxes + label chips) on the
+  // document canvas itself, independent of the sidebar panel.
+  const [showFieldBoxes, setShowFieldBoxes] = useState(true);
   // Sidebar tabs: "auto" = LLM-extracted profile fields, "custom" =
   // user-defined fields persisted in custom_profile_fields.
   const [tab, setTab] = useState<"auto" | "custom">("auto");
@@ -195,6 +209,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     return () => container.removeEventListener("dblclick", onDblClick);
   }, []);
 
+  // Discovery-time profile links (tag → company_profiles value), kept in a
+  // ref so refreshFields can overlay them onto the listed fields.
+  const linkedValuesRef = useRef<Map<string, string>>(new Map());
+  // Tags the autofill pass actually filled this document open — drives the
+  // "Auto-filled" indicator. Reset when discovery runs again.
+  const [autoFilledTags, setAutoFilledTags] = useState<Set<string>>(new Set());
+
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc?.contentControls) return;
@@ -208,6 +229,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         alias: item.properties?.alias ?? item.properties?.tag ?? "Field",
         text: item.text ?? "",
         target: item.target,
+        profileValue: linkedValuesRef.current.get(item.properties?.tag ?? "") ?? null,
       })),
     );
   }, []);
@@ -325,7 +347,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       });
       const data = (await res.json().catch(() => null)) as {
         isTemplate?: boolean;
-        fields?: { tag: string; alias: string; patterns: string[] }[];
+        fields?: { tag: string; alias: string; patterns: string[]; profileValue?: string | null }[];
         skipped?: number;
         error?: string;
       } | null;
@@ -338,6 +360,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         setFieldNotice("No form fields detected in this document.");
         return;
       }
+
+      // Remember discovery-time profile links so autofill can fill these
+      // fields even when their tags don't match a profile key. Cleared on
+      // each discovery run so stale links don't survive a re-discovery.
+      const links = new Map<string, string>();
+      for (const f of suggested) {
+        if (f.profileValue) links.set(f.tag, f.profileValue);
+      }
+      linkedValuesRef.current = links;
+      setAutoFilledTags(new Set());
 
       const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
       await refreshFields();
@@ -516,10 +548,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [docId, source]);
 
-  // Best stored value for a field tag: the company profile first (exact key),
-  // then the user's custom fields (case-insensitive label match).
+  // Best stored value for a field tag: the discovery-time profile link
+  // first, then the company profile (exact key), then the user's custom
+  // fields (case-insensitive label match).
   const suggestionFor = useCallback(
-    (tag: string): string | null => {
+    (tag: string, linked?: string | null): string | null => {
+      if (linked?.trim()) return linked;
       const direct = profileValue(profile, tag);
       if (direct?.trim()) return direct;
       const lower = tag.trim().toLowerCase();
@@ -541,14 +575,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       return;
     }
     if (autoFilledRef.current || fieldBusy) return;
-    if (profile === null && customFields.length === 0) return;
+    if (
+      profile === null &&
+      customFields.length === 0 &&
+      !fields.some((f) => f.profileValue)
+    )
+      return;
     // Wait until the profile lookup has settled so we don't fill from an
     // empty profile before /api/company-profiles responds.
     if (!profileSettled) return;
 
     const pending = fields
       .map((field) => {
-        const value = suggestionFor(field.tag);
+        const value = suggestionFor(field.tag, field.profileValue);
         return value && field.text.trim() !== value ? { tag: field.tag, value } : null;
       })
       .filter((x): x is { tag: string; value: string } => x !== null);
@@ -558,7 +597,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     void (async () => {
       const doc = superdocRef.current?.activeEditor?.doc;
       if (!doc) return;
-      let filled = 0;
+      const filledTags = new Set<string>();
       for (const { tag, value } of pending) {
         try {
           const matches = await doc.contentControls.selectByTag({ tag });
@@ -572,13 +611,14 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               format: "text",
               overrideContentLock: true,
             });
-            if (!receipt || receipt.success !== false) filled += 1;
+            if (!receipt || receipt.success !== false) filledTags.add(tag);
           }
         } catch {
           // Skip fields that fail; the user can still fill them manually.
         }
       }
-      if (filled > 0) {
+      if (filledTags.size > 0) {
+        setAutoFilledTags(filledTags);
         await refreshFields();
         markDirty();
       }
@@ -948,7 +988,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           ref={toolbarRef}
           className="superdoc-toolbar min-w-0 flex-1"
         />
-          <div className="flex items-center gap-2 border-l pl-3">
+          <div className="relative z-10 flex shrink-0 items-center gap-2 border-l bg-muted/40 pl-3">
+            <Button
+              size="sm"
+              variant={showFieldBoxes ? "ghost" : "outline"}
+              onClick={() => setShowFieldBoxes((v) => !v)}
+              title={showFieldBoxes ? "Hide field boxes on document" : "Show field boxes on document"}
+            >
+              {showFieldBoxes ? (
+                <Eye className="size-4" />
+              ) : (
+                <EyeOff className="size-4" />
+              )}
+            </Button>
             <Button
               size="sm"
               variant="ghost"
@@ -971,7 +1023,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
       {/* Document canvas with an optional template-fields sidebar on the right */}
       <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas">
+        <div
+          className={`relative min-w-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas ${showFieldBoxes ? "" : "hide-field-boxes"}`}
+        >
           <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col px-4 py-6">
             <div
               ref={containerRef}
@@ -1110,18 +1164,32 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         }
                       }}
                     />
-                    {suggestionFor(field.tag) && field.text.trim() !== suggestionFor(field.tag) ? (
+                    {autoFilledTags.has(field.tag) ? (
+                      <Badge
+                        className="self-start rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-normal text-emerald-700 border border-emerald-500/30"
+                        title="Filled automatically from the company profile when the document opened"
+                      >
+                        Auto-filled
+                      </Badge>
+                    ) : null}
+                    {suggestionFor(field.tag, field.profileValue) &&
+                    field.text.trim() !== suggestionFor(field.tag, field.profileValue) ? (
                       <button
                         type="button"
                         className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
                         title="Fill with the value extracted from this company's files"
                         disabled={status !== "ready" || fieldBusy}
                         onClick={() =>
-                          void handleFillField(field.tag, suggestionFor(field.tag) ?? "")
+                          void handleFillField(
+                            field.tag,
+                            suggestionFor(field.tag, field.profileValue) ?? "",
+                          )
                         }
                       >
                         <Sparkles className="size-3 shrink-0" />
-                        <span className="truncate">{suggestionFor(field.tag)}</span>
+                        <span className="truncate">
+                          {suggestionFor(field.tag, field.profileValue)}
+                        </span>
                       </button>
                     ) : null}
                   </div>
