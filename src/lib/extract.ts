@@ -33,21 +33,9 @@ export async function extractAndStore(
       content = normalizeWhitespace(text);
       contentHtml = paragraphsToHtml(content);
     } else {
-      const mammoth = await import("mammoth");
-      const [{ value }, { value: html }] = await Promise.all([
-        mammoth.extractRawText({ buffer }),
-        mammoth.convertToHtml({ buffer }),
-      ]);
-      // mammoth only reads the body — DOCX headers live in word/header*.xml
-      const headers = await extractDocxHeaders(buffer);
-      content = normalizeWhitespace(headers ? `${headers}\n\n${value}` : value);
-      const headerHtml = headers
-        ? headers
-            .split("\n")
-            .map((h) => `<p>${escapeHtml(h)}</p>`)
-            .join("\n")
-        : "";
-      contentHtml = headerHtml ? `${headerHtml}\n${html}` : html;
+      const extracted = await extractDocxBuffer(buffer);
+      content = extracted.content;
+      contentHtml = extracted.contentHtml;
     }
   } catch (err) {
     console.error(
@@ -80,6 +68,29 @@ export async function extractAndStore(
     `[extract] ✓ ${bucket}/${objectPath} → doc_contents row saved (${content.length} chars)`,
   );
   return { ok: true };
+}
+
+// Extract text/HTML from already-downloaded DOCX bytes (headers included —
+// mammoth only reads the body, headers live in word/header*.xml). Shared by
+// upload extraction and template copies, which have no File to wrap.
+export async function extractDocxBuffer(buffer: Buffer): Promise<{
+  content: string;
+  contentHtml: string;
+}> {
+  const mammoth = await import("mammoth");
+  const [{ value }, { value: html }] = await Promise.all([
+    mammoth.extractRawText({ buffer }),
+    mammoth.convertToHtml({ buffer }),
+  ]);
+  const headers = await extractDocxHeaders(buffer);
+  const content = normalizeWhitespace(headers ? `${headers}\n\n${value}` : value);
+  const headerHtml = headers
+    ? headers
+        .split("\n")
+        .map((h) => `<p>${escapeHtml(h)}</p>`)
+        .join("\n")
+    : "";
+  return { content, contentHtml: headerHtml ? `${headerHtml}\n${html}` : html };
 }
 
 // Document content is untrusted; escape it so the stored HTML can never
@@ -136,7 +147,7 @@ async function extractDocxHeaders(buffer: Buffer): Promise<string> {
   return parts.join("\n");
 }
 
-async function upsertContent(
+export async function upsertContent(
   supabase: Awaited<ReturnType<typeof createClient>>,
   uid: string,
   bucket: string,
