@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { extractAndStore } from "@/lib/extract";
+import { extractAndStore, extractDocxBuffer, upsertContent } from "@/lib/extract";
 
 /**
  * CRUD for documents stored in Supabase Storage.
@@ -307,6 +307,35 @@ async function handleCreateFromTemplate(
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Copy from template failed" },
       { status: 500 },
+    );
+  }
+
+  // Extract the copy's text into doc_contents so discovery/extraction routes
+  // that prefer the stored row (and the company column) work on copies
+  // without a fresh mammoth pass. Best-effort: a failed extraction must not
+  // fail the copy.
+  try {
+    const { data: blob } = await supabase.storage.from(bucket).download(target);
+    if (blob) {
+      const { content, contentHtml } = await extractDocxBuffer(
+        Buffer.from(await blob.arrayBuffer()),
+      );
+      const relTarget = target.replace(new RegExp(`^${uid}/`), "");
+      const slashIndex = relTarget.indexOf("/");
+      await upsertContent(
+        supabase,
+        uid,
+        bucket,
+        relTarget,
+        content,
+        contentHtml,
+        "ready",
+      );
+    }
+  } catch (err) {
+    console.error(
+      `[create-from-template] extraction failed for ${target}:`,
+      err instanceof Error ? err.message : err,
     );
   }
 

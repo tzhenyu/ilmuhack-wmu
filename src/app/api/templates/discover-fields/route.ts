@@ -143,6 +143,9 @@ const CANONICAL_KEY_NAMES = [
   `  ${PROFILE_KEY_ALLOWLIST.join(", ")}.`,
   '  e.g. the current registration number -> "new_company_reg_no", the bracketed',
   '  old one -> "old_company_reg_no"; never invent "registration_number".',
+  '  The recipient company\'s address block -> "registered_address" (one multi-line',
+  '  field), never "company_address" or "new_address" — reserve "new_address" only',
+  "  for an address the letter itself CHANGES to, not the company's printed address.",
   "- Company facts not covered by any column above keep a descriptive snake_case key.",
 ].join("\n");
 
