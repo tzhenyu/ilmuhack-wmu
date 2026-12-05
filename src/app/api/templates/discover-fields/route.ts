@@ -26,6 +26,7 @@ import { ilmuModels } from "@/lib/ai/provider";
 import {
   LIST_PARENTS,
   PROFILE_KEY_ALLOWLIST,
+  deterministicProfileFields,
   resolveProfileLink,
   serializeProfileForPrompt,
 } from "@/lib/profile-links";
@@ -233,6 +234,17 @@ export async function POST(req: Request) {
       ].join("\n")
     : "";
 
+  // Deterministic pass first: the profile's own values found verbatim in the
+  // text become fields tagged with the exact column name, so the LLM can't
+  // invent synonyms ("registration_number") that never autofill.
+  const detFields = deterministicProfileFields(profileRow, text);
+  const detNote =
+    detFields.length > 0
+      ? `The following fields were ALREADY detected directly from the stored company profile: ${detFields
+          .map((f) => f.tag)
+          .join(", ")}. Do NOT return fields for these keys or any synonym of them (e.g. "registration_number" when new_company_reg_no is already detected), and never invent a key for a value the profile already covers.`
+      : "";
+
   const profileKeyHelp = profileRow
     ? `profile_key — autofill source in the stored company profile. Scalar columns: ${PROFILE_KEY_ALLOWLIST.join(", ")}. jsonb lists (link as parent.field): ${LIST_PARENTS.join(", ")} (e.g. "officers.ic_no" with profile_hint naming the officer). The company profile is printed below the document text.`
     : "profile_key — no company profile is available for this document; always return null.";
@@ -249,6 +261,7 @@ export async function POST(req: Request) {
         profileBlock,
         "For each field also return profile_key (and profile_hint where the key targets a named person/firm):",
         profileKeyHelp,
+        detNote,
       ]
         .filter(Boolean)
         .join("\n"),
@@ -256,9 +269,11 @@ export async function POST(req: Request) {
 
     // One span = one field, and one tag = one field: the same text can't be
     // the value of two fields, and a repeated key keeps its first suggestion.
-    const usedSpans = new Set<string>();
-    const usedTags = new Set<string>();
-    const fields: {
+    const usedSpans = new Set<string>(
+      detFields.map((d) => d.patterns[0]),
+    );
+    const usedTags = new Set<string>(detFields.map((d) => d.tag));
+    const llmFields: {
       tag: string;
       alias: string;
       patterns: string[];
@@ -286,12 +301,14 @@ export async function POST(req: Request) {
       usedTags.add(tag);
       const alias = f.alias.replace(/\s+/g, " ").trim() || tag;
       const profileValue = resolveProfileLink(profileRow, f.profile_key, f.profile_hint);
-      fields.push({ tag, alias, patterns: [placeholder], profileValue });
+      llmFields.push({ tag, alias, patterns: [placeholder], profileValue });
     }
+    // Deterministic profile fields lead; LLM fields only fill the gaps.
+    const fields = [...detFields, ...llmFields];
     return NextResponse.json({
       isTemplate: fields.length > 0,
       fields,
-      skipped: object.fields.length - fields.length,
+      skipped: object.fields.length - llmFields.length,
     });
   } catch (err) {
     console.error("[templates/discover-fields]", err);
