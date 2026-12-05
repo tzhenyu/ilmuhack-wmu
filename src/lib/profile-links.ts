@@ -39,7 +39,7 @@ function flattenValue(v: unknown): string | null {
 }
 
 function elementFieldValid(parent: string, field: string): boolean {
-  const parentSchema = (extractionSchema.shape as Record<string, any>)[parent];
+  const parentSchema = (extractionSchema.shape as Record<string, { element?: { shape?: Record<string, unknown> } }>)[parent];
   return Boolean(parentSchema?.element?.shape && field in parentSchema.element.shape);
 }
 
@@ -91,4 +91,30 @@ export function serializeProfileForPrompt(profile: Record<string, unknown>): str
       return `${key}: ${value ?? "null"}`;
     })
     .join("\n");
+}
+
+// Deterministic pass: find the profile's own values verbatim in the document
+// text and emit them as fields tagged with the exact column name — no LLM
+// inventing "registration_number" when the table has new_company_reg_no.
+// First allowlist column wins when two columns share a value.
+export function deterministicProfileFields(
+  profile: Record<string, unknown> | null,
+  text: string,
+): { tag: string; alias: string; patterns: string[]; profileValue: string }[] {
+  if (!profile) return [];
+  const fields: { tag: string; alias: string; patterns: string[]; profileValue: string }[] = [];
+  const claimed = new Set<string>();
+  for (const key of PROFILE_KEY_ALLOWLIST) {
+    const value = flattenValue(profile[key]);
+    if (!value || value.trim().length < 2 || claimed.has(value)) continue;
+    if (!text.includes(value)) continue;
+    claimed.add(value);
+    fields.push({
+      tag: key,
+      alias: key.replace(/_/g, " "),
+      patterns: [value],
+      profileValue: value,
+    });
+  }
+  return fields;
 }

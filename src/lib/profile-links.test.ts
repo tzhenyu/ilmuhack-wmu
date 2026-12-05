@@ -3,6 +3,7 @@ import {
   PROFILE_KEY_ALLOWLIST,
   LIST_PARENTS,
   resolveProfileLink,
+  deterministicProfileFields,
   serializeProfileForPrompt,
 } from "./profile-links";
 
@@ -107,5 +108,52 @@ describe("allowlists", () => {
     for (const p of LIST_PARENTS) expect(PROFILE_KEY_ALLOWLIST).not.toContain(p);
     expect(PROFILE_KEY_ALLOWLIST).toContain("company_name");
     expect(LIST_PARENTS).toContain("officers");
+  });
+});
+
+describe("deterministicProfileFields", () => {
+  const text = "BESERMAS CORPORATION SDN. BHD. (202501026104) T-Park, Block F2-1";
+
+  it("emits a field for a scalar value found verbatim", () => {
+    const fields = deterministicProfileFields(
+      { company_name: "BESERMAS CORPORATION SDN. BHD." },
+      text,
+    );
+    expect(fields).toHaveLength(1);
+    expect(fields[0]).toMatchObject({
+      tag: "company_name",
+      patterns: ["BESERMAS CORPORATION SDN. BHD."],
+      profileValue: "BESERMAS CORPORATION SDN. BHD.",
+    });
+  });
+
+  it("emits nothing for a value absent from the text", () => {
+    expect(
+      deterministicProfileFields({ new_company_reg_no: "999999999999" }, text),
+    ).toEqual([]);
+  });
+
+  it("ignores values shorter than 2 chars", () => {
+    expect(deterministicProfileFields({ status: "A" }, text)).toEqual([]);
+  });
+
+  it("returns [] for a null profile", () => {
+    expect(deterministicProfileFields(null, text)).toEqual([]);
+  });
+
+  it("first allowlist column wins when two columns share the same value", () => {
+    const fields = deterministicProfileFields(
+      { company_name: "202501026104", new_company_reg_no: "202501026104" },
+      text,
+    );
+    expect(fields.map((f) => f.tag)).toEqual(["company_name"]);
+  });
+
+  it("finds new_company_reg_no while old_company_reg_no is absent", () => {
+    const fields = deterministicProfileFields(
+      { new_company_reg_no: "202501026104", old_company_reg_no: "934369-T" },
+      text,
+    );
+    expect(fields.map((f) => f.tag)).toEqual(["new_company_reg_no"]);
   });
 });
