@@ -1472,6 +1472,9 @@ export function WorkspaceShell() {
                   {extracting ? "Extracting…" : "Extract"}
                 </Button>
               )}
+              <Button variant="outline" size="sm" onClick={openTemplateDialog}>
+                <Star /><span className="hidden sm:inline">New from Template</span>
+              </Button>
               <Button variant="outline" size="sm" onClick={refreshFiles} disabled={loading}>
                 <RefreshCw className={cn(loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span>
               </Button>
@@ -1686,6 +1689,7 @@ function FileRow({
   onMove,
   onDownload,
   onPreview,
+  onNewFromTemplate,
   onDragStart,
   onDragOverFolder,
   onDragLeaveFolder,
@@ -1778,6 +1782,7 @@ function FileRow({
             </MenuItem>
           )}
           {editable && !file.isFolder && <MenuItem onClick={onMove}><FolderInput />Move to folder</MenuItem>}
+          {editable && !file.isFolder && <MenuItem onClick={onNewFromTemplate}><Star />New from Template</MenuItem>}
           <MenuItem onClick={onToggleStar}>
             <Star className={cn(starred && "fill-current")} />
             {starred ? "Unstar" : "Star"}
@@ -1812,6 +1817,7 @@ function FileCard({
   onMove,
   onDownload,
   onPreview,
+  onNewFromTemplate,
 }: FileActions & {
   file: DriveFile;
   selected: boolean;
@@ -1861,6 +1867,7 @@ function FileCard({
             </MenuItem>
           )}
           {editable && !file.isFolder && <MenuItem onClick={onMove}><FolderInput />Move to folder</MenuItem>}
+          {editable && !file.isFolder && <MenuItem onClick={onNewFromTemplate}><Star />New from Template</MenuItem>}
           <MenuItem onClick={onToggleStar}>
             <Star className={cn(starred && "fill-current")} />
             {starred ? "Unstar" : "Star"}
