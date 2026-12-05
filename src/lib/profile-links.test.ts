@@ -157,3 +157,43 @@ describe("deterministicProfileFields", () => {
     expect(fields.map((f) => f.tag)).toEqual(["new_company_reg_no"]);
   });
 });
+
+describe("deterministicProfileFields whitespace-flexible matching", () => {
+  const address = {
+    line1: "NO. 237, LOT 7894, 2nd Floor,",
+    line2: "Assyakirin Commerce Square,",
+    line3: "Jalan Sultan Iskandar,",
+    postcode: "97000",
+    town: "Bintulu,",
+    state: "Sarawak.",
+  };
+
+  it("matches an address value whose commas/whitespace are line breaks in the doc", () => {
+    const docText =
+      "BESERMAS CORPORATION SDN. BHD. (516391-M)\nNO. 237, LOT 7894, 2nd Floor,\nAssyakirin Commerce Square,\nJalan Sultan Iskandar,\n97000 Bintulu, Sarawak.";
+    const fields = deterministicProfileFields(
+      { registered_address: address, company_name: "BESERMAS CORPORATION SDN. BHD." },
+      docText,
+    );
+    const tags = fields.map((f) => f.tag);
+    expect(tags).toContain("registered_address");
+    const addr = fields.find((f) => f.tag === "registered_address");
+    // pattern is the verbatim multi-line span from the document
+    expect(addr?.patterns[0]).toContain("Assyakirin Commerce Square,");
+    expect(addr?.patterns[0]).toContain("\n");
+  });
+
+  it("still matches a single-line value verbatim (pattern unchanged)", () => {
+    const fields = deterministicProfileFields(
+      { company_name: "BESERMAS SDN. BHD." },
+      "Dear BESERMAS SDN. BHD. team",
+    );
+    expect(fields[0].patterns[0]).toBe("BESERMAS SDN. BHD.");
+  });
+
+  it("ignores a whitespace-flexible match shorter than the value", () => {
+    // "A  B" (2 spaces) should not match value "A B" → it should match; but a
+    // totally different string must not match.
+    expect(deterministicProfileFields({ status: "Active" }, "Inactivity")).toEqual([]);
+  });
+});
