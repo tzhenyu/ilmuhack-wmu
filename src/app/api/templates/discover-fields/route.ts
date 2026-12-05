@@ -23,6 +23,12 @@ import { createClient } from "@/lib/supabase/server";
 import { normalizeWhitespace } from "@/lib/extract";
 import { htmlToDiscoveryText } from "@/lib/discover-text";
 import { ilmuModels } from "@/lib/ai/provider";
+import {
+  LIST_PARENTS,
+  PROFILE_KEY_ALLOWLIST,
+  resolveProfileLink,
+  serializeProfileForPrompt,
+} from "@/lib/profile-links";
 
 const fieldSchema = z.object({
   key: z
@@ -37,6 +43,18 @@ const fieldSchema = z.object({
     .string()
     .describe(
       "The EXACT verbatim text from the document (character-for-character) that this field's answer should replace. Usually the VALUE, but when a label sits on its own with an empty answer slot (e.g. a line reading 'DATE :'), quote the label line itself. Never invented text, never a section heading. For a multi-line block such as a name-and-address, join its lines with real newlines. At most 6 lines and 300 characters.",
+    ),
+  profile_key: z
+    .string()
+    .nullable()
+    .describe(
+      "The company_profiles column this field's answer should come from, so the app can autofill it: a scalar column name (one of the allowlist in the prompt) or 'parent.field' into a jsonb list, e.g. 'officers.ic_no' for a specific person's IC. Use null when the document's answer clearly won't come from the stored profile (e.g. the date of signing).",
+    ),
+  profile_hint: z
+    .string()
+    .nullable()
+    .describe(
+      "For a 'parent.field' profile_key: the NAME of the person/firm the answer belongs to (e.g. the officer the IC number describes), so the right list entry can be picked. Null otherwise.",
     ),
 });
 
@@ -180,6 +198,45 @@ export async function POST(req: Request) {
     );
   }
 
+  // Best-effort company profile for autofill links: the company folder is
+  // the first path segment of the relative object path. No profile just
+  // means every field returns profileValue: null.
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const companyFolder =
+    relPath
+      .split("/")
+      .filter(Boolean)
+      .find((s) => !UUID_RE.test(s)) ?? null;
+  let profileRow: Record<string, unknown> | null = null;
+  if (companyFolder) {
+    const { data } = await supabase
+      .from("company_profiles")
+      .select("*")
+      .or(
+        [
+          `folder_name.eq.${companyFolder}`,
+          `company_name.eq.${companyFolder}`,
+          `new_company_reg_no.eq.${companyFolder}`,
+        ].join(","),
+      )
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    profileRow = (data?.[0] as Record<string, unknown> | undefined) ?? null;
+  }
+
+  const profileBlock = profileRow
+    ? [
+        "",
+        "--- COMPANY PROFILE (stored facts for autofill links) ---",
+        serializeProfileForPrompt(profileRow),
+        "--- END COMPANY PROFILE ---",
+      ].join("\n")
+    : "";
+
+  const profileKeyHelp = profileRow
+    ? `profile_key — autofill source in the stored company profile. Scalar columns: ${PROFILE_KEY_ALLOWLIST.join(", ")}. jsonb lists (link as parent.field): ${LIST_PARENTS.join(", ")} (e.g. "officers.ic_no" with profile_hint naming the officer). The company profile is printed below the document text.`
+    : "profile_key — no company profile is available for this document; always return null.";
+
   try {
     const { object } = await generateObject({
       model: ilmuModels.mini,
@@ -189,14 +246,24 @@ export async function POST(req: Request) {
         "--- DOCUMENT TEXT START ---",
         text.slice(0, 60_000),
         "--- DOCUMENT TEXT END ---",
-      ].join("\n"),
+        profileBlock,
+        "For each field also return profile_key (and profile_hint where the key targets a named person/firm):",
+        profileKeyHelp,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     });
 
     // One span = one field, and one tag = one field: the same text can't be
     // the value of two fields, and a repeated key keeps its first suggestion.
     const usedSpans = new Set<string>();
     const usedTags = new Set<string>();
-    const fields: { tag: string; alias: string; patterns: string[] }[] = [];
+    const fields: {
+      tag: string;
+      alias: string;
+      patterns: string[];
+      profileValue: string | null;
+    }[] = [];
     for (const f of object.fields) {
       const tag = f.key.trim();
       // snake_case shape — invented camelCase/spaced tags would be unfillable.
@@ -218,7 +285,8 @@ export async function POST(req: Request) {
       usedSpans.add(placeholder);
       usedTags.add(tag);
       const alias = f.alias.replace(/\s+/g, " ").trim() || tag;
-      fields.push({ tag, alias, patterns: [placeholder] });
+      const profileValue = resolveProfileLink(profileRow, f.profile_key, f.profile_hint);
+      fields.push({ tag, alias, patterns: [placeholder], profileValue });
     }
     return NextResponse.json({
       isTemplate: fields.length > 0,
