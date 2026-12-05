@@ -33,7 +33,10 @@ function flattenValue(v: unknown): string | null {
   if (isRecord(v)) {
     const parts = Object.values(v)
       .filter((s): s is string => typeof s === "string" && s.trim() !== "");
-    return parts.length > 0 ? parts.join(", ") : null;
+    if (parts.length === 0) return null;
+    // Subfields often end with their own comma ("2nd Floor,"); joining with
+    // ", " would double them ("Floor,, Assyakirin") and never match the doc.
+    return parts.join(", ").replace(/,(?:\s*,)+/g, ",");
   }
   return null;
 }
@@ -97,6 +100,11 @@ export function serializeProfileForPrompt(profile: Record<string, unknown>): str
 // text and emit them as fields tagged with the exact column name — no LLM
 // inventing "registration_number" when the table has new_company_reg_no.
 // First allowlist column wins when two columns share a value.
+//
+// Matching is whitespace-flexible: a stored value is often comma/space-joined
+// ("... Floor, Assyakirin ...") while the document breaks it across lines.
+// The emitted pattern is the document's own span so the editor's verbatim
+// search still succeeds.
 export function deterministicProfileFields(
   profile: Record<string, unknown> | null,
   text: string,
@@ -107,14 +115,34 @@ export function deterministicProfileFields(
   for (const key of PROFILE_KEY_ALLOWLIST) {
     const value = flattenValue(profile[key]);
     if (!value || value.trim().length < 2 || claimed.has(value)) continue;
-    if (!text.includes(value)) continue;
+    const span = findValueSpan(text, value);
+    if (!span) continue;
     claimed.add(value);
     fields.push({
       tag: key,
       alias: key.replace(/_/g, " "),
-      patterns: [value],
+      patterns: [span],
       profileValue: value,
     });
   }
   return fields;
+}
+
+// Exact match first; otherwise every whitespace AND comma in the stored
+// value becomes flexible ("97000, Bintulu" matches "97000 Bintulu",
+// "2nd Floor," matches "2nd Floor,\n"). Returns the matched document span.
+function findValueSpan(text: string, value: string): string | null {
+  if (text.includes(value)) return value;
+  // Split into word fragments on whitespace; commas live at fragment edges
+  // and become optional inside the separator.
+  const fragments = value
+    .split(/\s+/)
+    .map((w) => w.replace(/^[,;]+|[,;]+$/g, ""))
+    .filter(Boolean);
+  if (fragments.length < 2) return null;
+  const pattern = fragments
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\s,;]+");
+  const match = new RegExp(pattern, "i").exec(text);
+  return match ? match[0] : null;
 }
