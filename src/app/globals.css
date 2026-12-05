@@ -226,6 +226,17 @@
 .superdoc-canvas .ts-sdt>.ts-sdt-label::before {
   display: none;
 }
+/* Field-boxes toggle: hide the YOLO chrome (boxes + label chips) without
+   touching the fields themselves. */
+.superdoc-canvas.hide-field-boxes {
+  --sd-content-controls-custom-inline-border: 0 solid transparent;
+}
+.superdoc-canvas.hide-field-boxes .ts-sdt {
+  border: none !important;
+}
+.superdoc-canvas.hide-field-boxes .ts-sdt>.ts-sdt-label {
+  display: none !important;
+}
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
 .docx-preview p {
   margin: 0 0 0.75em;
