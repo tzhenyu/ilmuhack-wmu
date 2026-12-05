@@ -135,6 +135,17 @@ Rules:
   an old_registration_no key. Never quote the whole combined line.
 - If two keys share the same value, return both (the caller decides).`;
 
+// Canonical tags are required even when no profile row exists (templates):
+// a tag that IS a company_profiles column autofills in any company folder
+// at fill time, so "registration_number" must be new_company_reg_no.
+const CANONICAL_KEY_NAMES = [
+  "- Canonical company facts MUST use these exact keys for `key` (not synonyms):",
+  `  ${PROFILE_KEY_ALLOWLIST.join(", ")}.`,
+  '  e.g. the current registration number -> "new_company_reg_no", the bracketed',
+  '  old one -> "old_company_reg_no"; never invent "registration_number".',
+  "- Company facts not covered by any column above keep a descriptive snake_case key.",
+].join("\n");
+
 export async function POST(req: Request) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
@@ -261,6 +272,7 @@ export async function POST(req: Request) {
         profileBlock,
         "For each field also return profile_key (and profile_hint where the key targets a named person/firm):",
         profileKeyHelp,
+        CANONICAL_KEY_NAMES,
         detNote,
       ]
         .filter(Boolean)
