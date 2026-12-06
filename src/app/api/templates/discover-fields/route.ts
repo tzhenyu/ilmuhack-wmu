@@ -82,8 +82,11 @@ Documents come in two shapes, and you must handle BOTH:
 2. LETTER documents (letters, notices, cover letters): there are no table
    rows, but the letter head and body still carry fillable slots:
    - the sender's name and address block at the very top (sender_name,
-     sender_address). The address spans ALL its consecutive lines down to
-     the blank line / non-address content (see the address rule below). In a personal letter the top block IS the sender —
+     sender_address). sender_name quotes ONLY the name line (e.g.
+     "TING HIE PING"); sender_address quotes ONLY the address lines after
+     it, down to the blank line (see the address rule below). Never quote
+     the whole block as one field — the name and address are separate
+     fields, even though they sit together. In a personal letter the top block IS the sender —
      even if the body later mentions the same person in another role
      ("I, <same name>, being a Secretary of …"), reuse sender_name rather
      than inventing a second field for the same identity,
