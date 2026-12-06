@@ -299,6 +299,69 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     return () => container.removeEventListener("dblclick", onDblClick);
   }, []);
 
+  // Field-pill popup: clicking a field's label chip (.ts-sdt-label) opens a
+  // mini popup anchored to the chip with the field's alias and a Delete
+  // button that unwraps THAT control (its data-sdt-id) — per-control, so
+  // multi-line fields delete one line at a time.
+  const pillRef = useRef<HTMLDivElement | null>(null);
+  const [pill, setPill] = useState<{
+    x: number;
+    y: number;
+    alias: string;
+    target: Record<string, any>;
+  } | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || status !== "ready") return;
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && pillRef.current?.contains(target)) return;
+      const chip = target?.closest?.(".ts-sdt-label");
+      const sdt = chip?.closest?.(".ts-sdt") as HTMLElement | null;
+      if (!chip || !sdt) return;
+      const nodeId = sdt.getAttribute("data-sdt-id");
+      if (!nodeId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = chip.getBoundingClientRect();
+      setPill({
+        x: rect.left + rect.width / 2,
+        y: rect.bottom + 6,
+        alias: chip.textContent?.trim() ?? "Field",
+        target: { kind: "inline", nodeType: "sdt", nodeId },
+      });
+    };
+    const onOutside = (e: MouseEvent) => {
+      const t = e.target as Node | null;
+      if (t && !pillRef.current?.contains(t)) setPill(null);
+    };
+    container.addEventListener("click", onClick);
+    document.addEventListener("mousedown", onOutside);
+    return () => {
+      container.removeEventListener("click", onClick);
+      document.removeEventListener("mousedown", onOutside);
+    };
+  }, [status]);
+
+  // Delete the one content control whose pill was clicked; its text stays.
+  async function handlePillDelete() {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || fieldBusy || !pill) return;
+    setFieldBusy(true);
+    try {
+      const receipt = await doc.contentControls.unwrap({ target: pill.target });
+      if (receipt && receipt.success === false) return;
+      setPill(null);
+      await refreshFields();
+      markDirty();
+    } catch {
+      // Unwrap failed; leave the field untouched.
+    } finally {
+      setFieldBusy(false);
+    }
+  }
+
   // Discovery-time profile links (tag → company_profiles value), kept in a
   // ref so refreshFields can overlay them onto the listed fields.
   const linkedValuesRef = useRef<Map<string, string>>(new Map());
@@ -1221,6 +1284,32 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             )}
           </aside>
         )}
+
+          {pill && (
+            <div
+              ref={pillRef}
+              className="fixed z-50 flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1.5 shadow-lg"
+              style={{
+                left: Math.min(Math.max(pill.x, 110), window.innerWidth - 110),
+                top: pill.y,
+                transform: "translateX(-50%)",
+              }}
+            >
+              <span className="max-w-[140px] truncate text-xs font-medium">
+                {pill.alias}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 gap-1 rounded-full px-2 text-xs text-destructive hover:text-destructive"
+                disabled={fieldBusy}
+                onClick={() => void handlePillDelete()}
+              >
+                <Trash2 className="size-3" />
+                Delete field
+              </Button>
+            </div>
+          )}
 
           {popup && (
             <div
