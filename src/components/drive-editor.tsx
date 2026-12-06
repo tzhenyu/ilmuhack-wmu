@@ -246,6 +246,32 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   ) {
     let applied = 0;
     let notFound = 0;
+    // Ranges already inside ANY content control. Re-running discovery on the
+    // same document must not stack new pills over existing ones (or nest
+    // controls), so every match is checked against these before wrapping.
+    const existing = await doc.contentControls.list();
+    const existingItems: Array<Record<string, any>> = Array.isArray(existing)
+      ? existing
+      : (existing?.items ?? []);
+    const existingRanges: Array<{ start: number; end: number }> = [];
+    for (const item of existingItems) {
+      const target = item?.target;
+      const abs = target?.absoluteRange ?? target?.range ?? null;
+      if (abs && typeof abs.start === "number" && typeof abs.end === "number") {
+        existingRanges.push({ start: abs.start, end: abs.end });
+      }
+    }
+    const overlapsExisting = (target: Record<string, any> | null | undefined) => {
+      const abs = target?.absoluteRange ?? target?.range ?? null;
+      if (!abs || typeof abs.start !== "number" || typeof abs.end !== "number") {
+        // Can't determine the range — assume overlap to stay safe (no
+        // duplicate pills; a missed wrap can be re-done manually).
+        return true;
+      }
+      return existingRanges.some(
+        (r) => abs.start < r.end && r.start < abs.end,
+      );
+    };
     for (const field of suggested) {
       const patterns = field.patterns?.length
         ? field.patterns
@@ -281,7 +307,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             matches = [];
           }
           const match = matches[0];
-          if (!match?.target) continue;
+          if (!match?.target || overlapsExisting(match.target)) continue;
           await doc.create.contentControl({
             kind: "inline",
             controlType: "text",
@@ -340,7 +366,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const match = matches[0];
       {
         const target = match?.target ?? null;
-        if (!target) {
+        if (!target || overlapsExisting(target)) {
           notFound += 1;
           continue;
         }
