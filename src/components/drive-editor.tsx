@@ -249,28 +249,46 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     // Ranges already inside ANY content control. Re-running discovery on the
     // same document must not stack new pills over existing ones (or nest
     // controls), so every match is checked against these before wrapping.
+    // Targets are {start:{blockId,offset}, end:{blockId,offset}} points.
     const existing = await doc.contentControls.list();
     const existingItems: Array<Record<string, any>> = Array.isArray(existing)
       ? existing
       : (existing?.items ?? []);
-    const existingRanges: Array<{ start: number; end: number }> = [];
+    const existingRanges: Array<{
+      startBlockId: string;
+      startOffset: number;
+      endBlockId: string;
+      endOffset: number;
+    }> = [];
     for (const item of existingItems) {
-      const target = item?.target;
-      const abs = target?.absoluteRange ?? target?.range ?? null;
-      if (abs && typeof abs.start === "number" && typeof abs.end === "number") {
-        existingRanges.push({ start: abs.start, end: abs.end });
+      const t = item?.selectionTarget ?? item?.target;
+      const s = t?.start;
+      const e = t?.end;
+      if (s?.kind === "text" && e?.kind === "text") {
+        existingRanges.push({
+          startBlockId: s.blockId,
+          startOffset: s.offset,
+          endBlockId: e.blockId,
+          endOffset: e.offset,
+        });
       }
     }
     const overlapsExisting = (target: Record<string, any> | null | undefined) => {
-      const abs = target?.absoluteRange ?? target?.range ?? null;
-      if (!abs || typeof abs.start !== "number" || typeof abs.end !== "number") {
-        // Can't determine the range — assume overlap to stay safe (no
-        // duplicate pills; a missed wrap can be re-done manually).
-        return true;
-      }
-      return existingRanges.some(
-        (r) => abs.start < r.end && r.start < abs.end,
-      );
+      const s = target?.start;
+      const e = target?.end;
+      // Unknown shape — assume overlap to stay safe (no duplicate pills; a
+      // missed wrap can be re-done manually).
+      if (s?.kind !== "text" || e?.kind !== "text") return true;
+      return existingRanges.some((r) => {
+        // Same block: interval overlap on offsets. Different blocks: only
+        // overlap if the match spans across the existing control's block.
+        if (s.blockId === e.blockId && r.startBlockId === r.endBlockId)
+          return s.blockId === r.startBlockId && s.offset < r.endOffset && r.startOffset < e.offset;
+        // Match and control live on different block sets — treat crossing
+        // spans conservatively: any shared blockId overlaps.
+        const blocks = new Set([s.blockId, e.blockId]);
+        return blocks.has(r.startBlockId) || blocks.has(r.endBlockId);
+      });
     };
     for (const field of suggested) {
       const patterns = field.patterns?.length
