@@ -259,16 +259,50 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       let matches: Array<Record<string, any>> = [];
       const candidates: string[] = [];
       for (const pattern of patterns) {
-        candidates.push(pattern);
-        // A multi-line block (name+address) may not match the editor's text
-        // model — degrade to its first line, which is still the right span.
-        if (pattern.includes("\n")) {
-          const firstLine = pattern
-            .split("\n")
-            .map((l) => l.trim())
-            .find(Boolean);
-          if (firstLine) candidates.push(firstLine);
+      // A multi-line block (address) can't match: Superdoc's query.match
+      // searches each paragraph's text separately, so no pattern containing
+      // \n ever matches. Instead each line of the block becomes its own
+      // inline content control sharing the SAME tag; autofill then fills
+      // line i of the value into control i.
+      if (pattern.includes("\n")) {
+        const lines = pattern
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+        let lineMatches = 0;
+        for (const line of lines) {
+          try {
+            const result = await doc.query.match({
+              select: { type: "text", pattern: line, caseSensitive: true },
+              require: "any",
+            });
+            matches = Array.isArray(result) ? result : (result?.items ?? []);
+          } catch {
+            matches = [];
+          }
+          const match = matches[0];
+          if (!match?.target) continue;
+          await doc.create.contentControl({
+            kind: "inline",
+            controlType: "text",
+            tag: field.tag,
+            alias: field.alias,
+            at: match.target,
+          });
+          lineMatches += 1;
         }
+        if (lineMatches > 0) {
+          applied += 1;
+          // Skip the single-pattern candidates for the remaining patterns —
+          // the block was handled line-by-line.
+          break;
+        }
+        // No line matched verbatim — fall through to the single-pattern
+        // candidates below (case-insensitive retry path).
+        candidates.push(lines[0] ?? "");
+      } else {
+        candidates.push(pattern);
+      }
       }
       for (const pattern of candidates) {
         try {
@@ -604,10 +638,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           const items: Array<Record<string, any>> = Array.isArray(matches)
             ? matches
             : (matches?.items ?? []);
-          for (const item of items) {
+          for (const [i, item] of items.entries()) {
+            // A multi-line tag has one control per line (discovery wraps each
+            // line of the block separately): fill line i of the value into
+            // control i. Extra controls beyond the value's lines get the
+            // value's last line's tail — empty for a short value.
+            const lines = value.includes("\n")
+              ? value.split("\n").map((l) => l.trim())
+              : [value];
+            const lineValue = lines[i] ?? (i === items.length - 1 ? "" : lines[lines.length - 1] ?? "");
             const receipt = await doc.contentControls.replaceContent({
               target: item.target,
-              content: value,
+              content: lineValue,
               format: "text",
               overrideContentLock: true,
             });
