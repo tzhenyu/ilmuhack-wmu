@@ -206,8 +206,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       Boolean(
         node &&
           (popupRef.current?.contains(node) ||
+            // Base UI select dropdown: role="listbox" in a body portal (not
+            // Radix's data-radix-popper-content-wrapper).
             (node instanceof Element &&
-              node.closest("[data-radix-popper-content-wrapper]"))),
+              node.closest('[role="listbox"]'))),
       );
     const onSelectionChange = () => {
       const sel = window.getSelection();
