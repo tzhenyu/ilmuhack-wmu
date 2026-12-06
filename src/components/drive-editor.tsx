@@ -130,14 +130,14 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // Sidebar tabs: "auto" = LLM-extracted profile fields, "custom" =
   // user-defined fields persisted in custom_profile_fields.
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
-  const [customFieldsLoading, setCustomFieldsLoading] = useState(false);
   // Selection popup ("Make a field"): opens near a non-collapsed text
   // selection inside the editor container.
   const popupRef = useRef<HTMLDivElement | null>(null);
   const [popup, setPopup] = useState<{ x: number; y: number; above: boolean } | null>(null);
   const [popupName, setPopupName] = useState("");
   const [popupProfileKey, setPopupProfileKey] = useState("");
-  const popupSelTextRef = useRef<string>("");
+  const [popupError, setPopupError] = useState<string | null>(null);
+  const popupSelRectRef = useRef<DOMRect | null>(null);
   // Autosave: debounce content changes for AUTOSAVE_DELAY_MS, then run the
   // same PUT the Save button uses. Typing continuously re-arms the timer, so
   // a burst of edits produces at most one upload per quiet period.
@@ -196,15 +196,23 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
   // Selection popup: on any selection change, show the "Make a field"
   // popover near a non-collapsed selection made inside the editor container.
-  // A selection inside the popup itself never re-triggers; an empty or
-  // outside-container selection hides it. Position flips above the
-  // selection when there isn't room below (<120px).
+  // A selection inside the popup itself (or inside the Radix select portal)
+  // never re-triggers; an empty or outside-container selection hides it.
+  // Position flips above the selection when there isn't room below (<120px)
+  // and is clamped horizontally to stay on-screen.
   useEffect(() => {
     if (status !== "ready") return;
+    const inPopupOrPortal = (node: Node | null | undefined) =>
+      Boolean(
+        node &&
+          (popupRef.current?.contains(node) ||
+            (node instanceof Element &&
+              node.closest("[data-radix-popper-content-wrapper]"))),
+      );
     const onSelectionChange = () => {
       const sel = window.getSelection();
       const node = sel?.anchorNode;
-      if (node && popupRef.current?.contains(node)) return;
+      if (inPopupOrPortal(node)) return;
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         setPopup(null);
         return;
@@ -215,30 +223,48 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         setPopup(null);
         return;
       }
-      const text = sel.toString();
-      if (text === popupSelTextRef.current && popupRef.current) return; // same selection; keep popup + typed name
-      popupSelTextRef.current = text;
       const rect = range.getBoundingClientRect();
+      // Same selection = same rect. Text comparison alone is wrong when the
+      // document contains the same string twice; the rect pins the location.
+      const prev = popupSelRectRef.current;
+      if (
+        popupRef.current &&
+        prev &&
+        Math.abs(prev.left - rect.left) < 1 &&
+        Math.abs(prev.top - rect.top) < 1 &&
+        Math.abs(prev.width - rect.width) < 1
+      ) {
+        return; // keep popup + typed name
+      }
+      popupSelRectRef.current = rect;
       const above = window.innerHeight - rect.bottom < 120;
-      setPopup({
-        x: rect.left + rect.width / 2,
-        y: above ? rect.top - 104 : rect.bottom + 8,
-        above,
-      });
+      const x = Math.min(
+        Math.max(rect.left + rect.width / 2, 136),
+        window.innerWidth - 136,
+      );
+      const y = above ? Math.max(rect.top - 104, 8) : rect.bottom + 8;
+      setPopup({ x, y, above });
       setPopupName("");
       setPopupProfileKey("");
+      setPopupError(null);
     };
     const onMouseDown = (e: MouseEvent) => {
       const t = e.target as Node | null;
-      if (t && !popupRef.current?.contains(t) && !containerRef.current?.contains(t)) {
+      if (t && !inPopupOrPortal(t) && !containerRef.current?.contains(t)) {
         setPopup(null);
       }
     };
+    const onScroll = () => {
+      // fixed-position popup drifts off its selection when the canvas scrolls
+      if (popupRef.current) setPopup(null);
+    };
     document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("selectionchange", onSelectionChange);
       document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [status]);
 
@@ -531,27 +557,30 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   }
 
 
-  // Create a field from the popup's current selection + name.
+  // Create a field from the popup's current selection + name. All errors
+  // surface inline in the popup (popupError) so they're visible even when
+  // the sidebar is collapsed or the doc isn't a template.
   async function handlePopupCreate() {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || fieldBusy || !popup) return;
     const tag = snakeCase(popupName);
     if (!isValidFieldTag(tag)) {
-      setFieldNotice(
+      setPopupError(
         `"${popupName.trim()}" can't be a field name — use letters and numbers.`,
       );
       return; // popup stays open
     }
     setFieldBusy(true);
-    setFieldNotice(null);
+    setPopupError(null);
     try {
       const selection = await doc.selection.current();
       const target = selection?.selectionTarget ?? null;
       if (!target) {
-        setFieldNotice("Select the text first.");
-        setPopup(null);
+        // Keep the popup + typed name; the selection collapsed under the
+        // popup focus. The user reselects and retypes nothing.
+        setPopupError("Selection lost — highlight the text again, then Create.");
         return;
-        }
+      }
       const receipt = await doc.create.contentControl({
         kind: "inline",
         controlType: "text",
@@ -560,7 +589,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         at: target,
       });
       if (receipt && receipt.success === false) {
-        setFieldNotice("This selection can't become a field (try plain text).");
+        setPopupError("This selection can't become a field (try plain text).");
         return;
       }
       if (popupProfileKey && profile) {
@@ -568,11 +597,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         if (v) linkedValuesRef.current.set(tag, v);
       }
       setPopup(null);
-      popupSelTextRef.current = "";
+      popupSelRectRef.current = null;
       await refreshFields();
       markDirty();
     } catch (err) {
-      setFieldNotice(
+      setPopupError(
         err instanceof Error ? err.message : "Could not create the field.",
       );
     } finally {
@@ -800,7 +829,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
   // Custom fields are global per user; fetch them once.
   useEffect(() => {
-    setCustomFieldsLoading(true);
     void (async () => {
       try {
         const res = await fetch("/api/custom-fields");
@@ -810,7 +838,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       } catch {
         // Optional data; ignore fetch failures.
       } finally {
-        setCustomFieldsLoading(false);
       }
     })();
   }, []);
@@ -1200,6 +1227,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               ref={popupRef}
               className="fixed z-50 flex w-64 flex-col gap-1.5 rounded-xl border bg-background p-2 shadow-lg"
               style={{ left: popup.x, top: popup.y, transform: "translateX(-50%)" }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setPopup(null);
+              }}
             >
               <Input
                 autoFocus
@@ -1212,11 +1242,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                     event.preventDefault();
                     void handlePopupCreate();
                   }
-                  if (event.key === "Escape") {
-                    setPopup(null);
-                  }
                 }}
               />
+              {popupError && (
+                <span className="text-[11px] text-destructive">{popupError}</span>
+              )}
               <Select
                 value={popupProfileKey}
                 onValueChange={(value) => setPopupProfileKey(value ?? "")}
