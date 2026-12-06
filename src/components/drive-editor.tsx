@@ -300,46 +300,70 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   }, []);
 
   // Field-pill popup: clicking a field's label chip (.ts-sdt-label) opens a
-  // mini popup anchored to the chip with the field's alias and a Delete
-  // button that unwraps THAT control (its data-sdt-id) — per-control, so
-  // multi-line fields delete one line at a time.
+  // mini popup anchored to the chip with the field's alias, an "×" delete
+  // button that unwraps THAT control (per-control, so multi-line fields
+  // delete one line at a time), and double-click on the field value opens
+  // the same popup with an inline value editor.
   const pillRef = useRef<HTMLDivElement | null>(null);
   const [pill, setPill] = useState<{
     x: number;
     y: number;
     alias: string;
     target: Record<string, any>;
+    tag: string;
+    text: string;
+    edit: boolean;
   } | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container || status !== "ready") return;
-    const onClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && pillRef.current?.contains(target)) return;
-      const chip = target?.closest?.(".ts-sdt-label");
-      const sdt = chip?.closest?.(".ts-sdt") as HTMLElement | null;
-      if (!chip || !sdt) return;
+    const openFor = (sdt: HTMLElement, chip: Element, edit: boolean) => {
       const nodeId = sdt.getAttribute("data-sdt-id");
       if (!nodeId) return;
-      event.preventDefault();
-      event.stopPropagation();
       const rect = chip.getBoundingClientRect();
       setPill({
         x: rect.left + rect.width / 2,
         y: rect.bottom + 6,
         alias: chip.textContent?.trim() ?? "Field",
         target: { kind: "inline", nodeType: "sdt", nodeId },
+        tag: sdt.getAttribute("data-sdt-tag") ?? "",
+        text: sdt.textContent?.trim() ?? "",
+        edit,
       });
+    };
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && pillRef.current?.contains(target)) return;
+      const chip = target?.closest?.(".ts-sdt-label");
+      const sdt = chip?.closest?.(".ts-sdt") as HTMLElement | null;
+      if (!chip || !sdt) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openFor(sdt, chip, false);
+    };
+    // Double-click anywhere in a field's value opens the editor popup.
+    const onDblClickValue = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && pillRef.current?.contains(target)) return;
+      const sdt = target?.closest?.(".ts-sdt") as HTMLElement | null;
+      if (!sdt) return;
+      const chip = sdt.querySelector(".ts-sdt-label");
+      if (!chip) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openFor(sdt, chip, true);
     };
     const onOutside = (e: MouseEvent) => {
       const t = e.target as Node | null;
       if (t && !pillRef.current?.contains(t)) setPill(null);
     };
     container.addEventListener("click", onClick);
+    container.addEventListener("dblclick", onDblClickValue);
     document.addEventListener("mousedown", onOutside);
     return () => {
       container.removeEventListener("click", onClick);
+      container.removeEventListener("dblclick", onDblClickValue);
       document.removeEventListener("mousedown", onOutside);
     };
   }, [status]);
@@ -357,6 +381,29 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       markDirty();
     } catch {
       // Unwrap failed; leave the field untouched.
+    } finally {
+      setFieldBusy(false);
+    }
+  }
+
+  // Replace the content of the one control whose pill was clicked.
+  async function handlePillSave(value: string) {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || fieldBusy || !pill) return;
+    setFieldBusy(true);
+    try {
+      const receipt = await doc.contentControls.replaceContent({
+        target: pill.target,
+        content: value,
+        format: "text",
+        overrideContentLock: true,
+      });
+      if (receipt && receipt.success === false) return;
+      setPill(null);
+      await refreshFields();
+      markDirty();
+    } catch {
+      // Replace failed; leave the field untouched.
     } finally {
       setFieldBusy(false);
     }
@@ -1294,20 +1341,44 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 top: pill.y,
                 transform: "translateX(-50%)",
               }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setPill(null);
+              }}
             >
               <span className="max-w-[140px] truncate text-xs font-medium">
                 {pill.alias}
               </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 gap-1 rounded-full px-2 text-xs text-destructive hover:text-destructive"
-                disabled={fieldBusy}
-                onClick={() => void handlePillDelete()}
-              >
-                <Trash2 className="size-3" />
-                Delete field
-              </Button>
+              {pill.edit ? (
+                <Input
+                  autoFocus
+                  defaultValue={pill.text}
+                  placeholder="value"
+                  className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handlePillSave(event.currentTarget.value);
+                    }
+                  }}
+                  onBlur={(event) => void handlePillSave(event.target.value)}
+                />
+              ) : (
+                <>
+                  <span className="max-w-[160px] truncate text-xs text-muted-foreground">
+                    {pill.text}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+                    title={`Delete field "${pill.alias}" (keeps its text)`}
+                    disabled={fieldBusy}
+                    onClick={() => void handlePillDelete()}
+                  >
+                    <Trash2 className="size-3" />
+                  </Button>
+                </>
+              )}
             </div>
           )}
 
