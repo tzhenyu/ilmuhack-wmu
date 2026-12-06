@@ -84,6 +84,20 @@ const PROFILE_KEYS = [
   "issued_capital_non_cash",
 ] as const;
 
+// Manual field naming: convert a display name to a snake_case tag and check
+// it (same rule as the discovery route's tag validation).
+export function snakeCase(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 40);
+}
+export function isValidFieldTag(tag: string): boolean {
+  return /^[a-z][a-z0-9_]*$/.test(tag);
+}
+
 
 type EditorUser = {
   id: string;
