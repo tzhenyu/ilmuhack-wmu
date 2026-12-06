@@ -704,7 +704,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       }
       if (popupProfileKey && profile) {
         const v = profileValue(profile, popupProfileKey);
-        if (v) linkedValuesRef.current.set(tag, v);
+        if (v) {
+          linkedValuesRef.current.set(tag, v);
+          // The one-pass autofill already ran on document open; fill this new
+          // field immediately so the link visibly does something.
+          try {
+            await fillTagControls(doc, tag, v);
+            setAutoFilledTags((prev) => new Set(prev).add(tag));
+          } catch {
+            // Fill failed; the suggestion chip still offers the value.
+          }
+        }
       }
       setPopup(null);
       popupSelRectRef.current = null;
