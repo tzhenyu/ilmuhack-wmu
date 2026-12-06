@@ -543,6 +543,36 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
+  // Fill every control with the given tag from one sidebar value. A
+  // multi-line tag has one control per line (discovery wraps each line of
+  // the block separately): control i gets line i of the value. A single-line
+  // value fills every control with the whole value.
+  async function fillTagControls(
+    doc: Record<string, any>,
+    tag: string,
+    value: string,
+  ): Promise<boolean> {
+    const matches = await doc.contentControls.selectByTag({ tag });
+    const items: Array<Record<string, any>> = Array.isArray(matches)
+      ? matches
+      : (matches?.items ?? []);
+    if (items.length === 0) return false;
+    const lines = value.includes("\n")
+      ? value.split("\n").map((l) => l.trim())
+      : [value];
+    let ok = true;
+    for (const [i, item] of items.entries()) {
+      const receipt = await doc.contentControls.replaceContent({
+        target: item.target,
+        content: lines[i] ?? "",
+        format: "text",
+        overrideContentLock: true,
+      });
+      if (receipt && receipt.success === false) ok = false;
+    }
+    return ok;
+  }
+
   // Fill one field's content from the form (works even when locked).
   async function handleFillField(tag: string, value: string) {
     const doc = superdocRef.current?.activeEditor?.doc;
@@ -550,25 +580,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      const matches = await doc.contentControls.selectByTag({ tag });
-      const items: Array<Record<string, any>> = Array.isArray(matches)
-        ? matches
-        : (matches?.items ?? []);
-      if (items.length === 0) {
-        setFieldNotice(`No field found for "${tag}".`);
+      const ok = await fillTagControls(doc, tag, value);
+      if (!ok) {
+        setFieldNotice(`Could not fill "${tag}".`);
         return;
-      }
-      for (const item of items) {
-        const receipt = await doc.contentControls.replaceContent({
-          target: item.target,
-          content: value,
-          format: "text",
-          overrideContentLock: true,
-        });
-        if (receipt && receipt.success === false) {
-          setFieldNotice(`Could not fill "${tag}".`);
-          return;
-        }
       }
       await refreshFields();
       markDirty();
@@ -678,27 +693,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const filledTags = new Set<string>();
       for (const { tag, value } of pending) {
         try {
-          const matches = await doc.contentControls.selectByTag({ tag });
-          const items: Array<Record<string, any>> = Array.isArray(matches)
-            ? matches
-            : (matches?.items ?? []);
-          for (const [i, item] of items.entries()) {
-            // A multi-line tag has one control per line (discovery wraps each
-            // line of the block separately): fill line i of the value into
-            // control i. Extra controls beyond the value's lines get the
-            // value's last line's tail — empty for a short value.
-            const lines = value.includes("\n")
-              ? value.split("\n").map((l) => l.trim())
-              : [value];
-            const lineValue = lines[i] ?? (i === items.length - 1 ? "" : lines[lines.length - 1] ?? "");
-            const receipt = await doc.contentControls.replaceContent({
-              target: item.target,
-              content: lineValue,
-              format: "text",
-              overrideContentLock: true,
-            });
-            if (!receipt || receipt.success !== false) filledTags.add(tag);
-          }
+          const ok = await fillTagControls(doc, tag, value);
+          if (ok) filledTags.add(tag);
         } catch {
           // Skip fields that fail; the user can still fill them manually.
         }
