@@ -3,8 +3,8 @@
  * POST /api/templates/discover-fields   { id }  — object path of a DOCX in
  * the documents bucket (uid-prefixed or relative; the uid prefix is applied).
  *
- * Unlike /api/templates/schema-label (closed set: the 16 company-profile
- * schema keys), this route lets the LLM propose ANY key/value pair the
+ * Unlike a closed-set schema-label route (the 16 company-profile schema
+ * keys), this route lets the LLM propose ANY key/value pair the
  * document asks for — form rows like "Nominal Value of Shares | RM 1.00"
  * become fields with a snake_case tag derived from the row label.
  *
@@ -13,9 +13,7 @@
  * line; falls back to a fresh mammoth conversion when no ready row exists.
  * Every returned placeholder is verified verbatim against the converted text
  * so the editor's literal search can't fail on a hallucinated match. The
- * client wraps each span as a tagged content control (same contract as
- * /api/templates/schema-label).
- */
+ * client wraps each span as a tagged content control. */
 import { NextResponse } from "next/server";
 import { generateObject } from "ai";
 import { z } from "zod";
@@ -62,9 +60,10 @@ const fieldSchema = z.object({
 const llmSchema = z.object({ fields: z.array(fieldSchema) });
 
 // A span that reads like a section heading/field label rather than a value:
-// leading list/section numbers ("[1]", "(a)", "1."). Unlike schema-label's
-// version this does NOT reject bare "\d+ " prefixes — real values start with
-// numbers all the time in form documents ("06 JANUARY 2026", "12 Jalan …").
+// leading list/section numbers ("[1]", "(a)", "1."). Unlike the old
+// schema-label route, this does NOT reject bare "\d+ " prefixes — real
+// values start with numbers all the time in form documents
+// ("06 JANUARY 2026", "12 Jalan …").
 const HEADING_RE = /^\s*(\[\d+\]|\(\w+\)|\d+[\.\)])/;
 const LABEL_WORDS =
   /\b(nature of business|business nature|registered address|business address|company name|registration no|incorporation date|annual return|shareholder|beneficial owner|place of incorporation|company type|telephone|phone|fax|email|e-mail|webmail|website|postcode|post code|town|city|state|country|branch|branches|if any)\b/i;
@@ -83,7 +82,8 @@ Documents come in two shapes, and you must handle BOTH:
 2. LETTER documents (letters, notices, cover letters): there are no table
    rows, but the letter head and body still carry fillable slots:
    - the sender's name and address block at the very top (sender_name,
-     sender_address). In a personal letter the top block IS the sender —
+     sender_address). The address spans ALL its consecutive lines down to
+     the blank line / non-address content (see the address rule below). In a personal letter the top block IS the sender —
      even if the body later mentions the same person in another role
      ("I, <same name>, being a Secretary of …"), reuse sender_name rather
      than inventing a second field for the same identity,
@@ -95,7 +95,8 @@ Documents come in two shapes, and you must handle BOTH:
      parenthesised old registration number; that is registration_number's
      value). "THE BOARD OF DIRECTORS," or "Dear Sir," is the ADDRESSEE /
      salutation, never the company name. The company's address lines under
-     the name are company_address (one multi-line block),
+     the name are registered_address (ONE multi-line field covering every
+     address line, not just the first).
    - inline values in the body: "I, Ting Hie Ping ( IC NO. 581212-13-5360 )"
      yields receiver_name for the person's name and ic_no for the number;
      a stated new address yields a new_address field for that address text.
@@ -114,10 +115,15 @@ Rules:
   materials", "0128310727"). Quote the LABEL LINE itself when the answer
   slot is empty ("DATE :" with nothing after it) — filling that field then
   replaces the label with the answer, which is what the user wants.
-- A multi-line block (name + address) is ONE field: join its lines with
+- An ADDRESS block (sender_address, registered_address, new_address) is
+  ONE field covering ALL its consecutive address lines — typically 3 to 5
+  lines (street, locality, postcode/state, country). The block ends at a
+  blank line or a line that is not part of the address (a name, salutation,
+  "ATTENTION:", "DATE :" etc. are NOT address lines). Join its lines with
   real newline characters, exactly as they appear, up to 6 lines / 300
-  characters. Don't compress the block to its first line unless only that
-  line is the value.
+  characters. NEVER stop at the first address line: "NO. 237, LOT 7894,
+  2ND FLOOR," alone is incomplete — include "ASSYAKIRIN COMMERCE SQUARE,
+  JALAN SULTAN ISKANDAR, 97000 BINTULU, SARAWAK." too.
 - Quote the value text only — never a section heading. "[1] Nature of
   Business" is a heading; "Telephone number", "Postcode", "State" are
   labels; "SARAWAK" could be a value.
