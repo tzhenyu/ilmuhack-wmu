@@ -119,7 +119,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [fields, setFields] = useState<TemplateField[]>([]);
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldNotice, setFieldNotice] = useState<string | null>(null);
-  const [profileKey, setProfileKey] = useState<string>("");
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   // True once the /api/company-profiles lookup has finished (or wasn't run).
@@ -130,12 +129,15 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [showFieldBoxes, setShowFieldBoxes] = useState(true);
   // Sidebar tabs: "auto" = LLM-extracted profile fields, "custom" =
   // user-defined fields persisted in custom_profile_fields.
-  const [tab, setTab] = useState<"auto" | "custom">("auto");
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [customFieldsLoading, setCustomFieldsLoading] = useState(false);
-  const [customNotice, setCustomNotice] = useState<string | null>(null);
-  const [newCustomLabel, setNewLabel] = useState("");
-  const [newCustomValue, setNewValue] = useState("");
+  // Selection popup ("Make a field"): opens near a non-collapsed text
+  // selection inside the editor container.
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const [popup, setPopup] = useState<{ x: number; y: number; above: boolean } | null>(null);
+  const [popupName, setPopupName] = useState("");
+  const [popupProfileKey, setPopupProfileKey] = useState("");
+  const popupSelTextRef = useRef<string>("");
   // Autosave: debounce content changes for AUTOSAVE_DELAY_MS, then run the
   // same PUT the Save button uses. Typing continuously re-arms the timer, so
   // a burst of edits produces at most one upload per quiet period.
@@ -191,6 +193,54 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       clearAutosaveTimer();
     };
   }, [clearAutosaveTimer]);
+
+  // Selection popup: on any selection change, show the "Make a field"
+  // popover near a non-collapsed selection made inside the editor container.
+  // A selection inside the popup itself never re-triggers; an empty or
+  // outside-container selection hides it. Position flips above the
+  // selection when there isn't room below (<120px).
+  useEffect(() => {
+    if (status !== "ready") return;
+    const onSelectionChange = () => {
+      const sel = window.getSelection();
+      const node = sel?.anchorNode;
+      if (node && popupRef.current?.contains(node)) return;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        setPopup(null);
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const container = containerRef.current;
+      if (!container || !container.contains(range.commonAncestorContainer)) {
+        setPopup(null);
+        return;
+      }
+      const text = sel.toString();
+      if (text === popupSelTextRef.current && popupRef.current) return; // same selection; keep popup + typed name
+      popupSelTextRef.current = text;
+      const rect = range.getBoundingClientRect();
+      const above = window.innerHeight - rect.bottom < 120;
+      setPopup({
+        x: rect.left + rect.width / 2,
+        y: above ? rect.top - 104 : rect.bottom + 8,
+        above,
+      });
+      setPopupName("");
+      setPopupProfileKey("");
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const t = e.target as Node | null;
+      if (t && !popupRef.current?.contains(t) && !containerRef.current?.contains(t)) {
+        setPopup(null);
+      }
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [status]);
 
   // Double-click inside a template field selects the WHOLE field content.
   // The browser's native double-click only selects a word; preventing it and
@@ -480,14 +530,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  // becomes a form-fillable template field (persisted as a Word SDT). The tag
-  // comes from the picked company-profile field key.
-  async function handleMakeField() {
+
+  // Create a field from the popup's current selection + name.
+  async function handlePopupCreate() {
     const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || fieldBusy) return;
-    if (!profileKey) {
-      setFieldNotice("Pick a profile field first.");
-      return;
+    if (!doc || fieldBusy || !popup) return;
+    const tag = snakeCase(popupName);
+    if (!isValidFieldTag(tag)) {
+      setFieldNotice(
+        `"${popupName.trim()}" can't be a field name — use letters and numbers.`,
+      );
+      return; // popup stays open
     }
     setFieldBusy(true);
     setFieldNotice(null);
@@ -495,24 +548,29 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const selection = await doc.selection.current();
       const target = selection?.selectionTarget ?? null;
       if (!target) {
-        setFieldNotice("Select the text you want to turn into a field first.");
+        setFieldNotice("Select the text first.");
+        setPopup(null);
         return;
-      }
+        }
       const receipt = await doc.create.contentControl({
         kind: "inline",
         controlType: "text",
-        tag: profileKey,
-        alias: profileKey,
+        tag,
+        alias: popupName.trim(),
         at: target,
       });
       if (receipt && receipt.success === false) {
         setFieldNotice("This selection can't become a field (try plain text).");
         return;
       }
-      setProfileKey("");
+      if (popupProfileKey && profile) {
+        const v = profileValue(profile, popupProfileKey);
+        if (v) linkedValuesRef.current.set(tag, v);
+      }
+      setPopup(null);
+      popupSelTextRef.current = "";
       await refreshFields();
       markDirty();
-      setFieldNotice(null);
     } catch (err) {
       setFieldNotice(
         err instanceof Error ? err.message : "Could not create the field.",
@@ -756,138 +814,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       }
     })();
   }, []);
-
-  async function handleAddCustomField() {
-    const label = newCustomLabel.trim();
-    if (!label) return;
-    setCustomNotice(null);
-    try {
-      const res = await fetch("/api/custom-fields", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label, value: newCustomValue }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        field?: CustomField;
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        setCustomNotice(data?.error ?? "Could not add the field.");
-        return;
-      }
-      if (data?.field) {
-        setCustomFields((prev) =>
-          [...prev, data.field as CustomField].sort((a, b) =>
-            a.label.localeCompare(b.label),
-          ),
-        );
-      }
-      setNewLabel("");
-      setNewValue("");
-    } catch {
-      setCustomNotice("Could not add the field.");
-    }
-  }
-
-  async function handleUpdateCustomField(
-    id: string,
-    updates: { label?: string; value?: string },
-  ) {
-    setCustomNotice(null);
-    try {
-      const res = await fetch("/api/custom-fields", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, ...updates }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        field?: CustomField;
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        setCustomNotice(data?.error ?? "Could not save the field.");
-        return;
-      }
-      if (data?.field) {
-        const saved = data.field;
-        setCustomFields((prev) =>
-          prev
-            .map((f) => (f.id === id ? saved : f))
-            .sort((a, b) => a.label.localeCompare(b.label)),
-        );
-      }
-    } catch {
-      setCustomNotice("Could not save the field.");
-    }
-  }
-
-  async function handleDeleteCustomField(id: string) {
-    setCustomNotice(null);
-    try {
-      const res = await fetch(`/api/custom-fields?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        setCustomNotice(data?.error ?? "Could not delete the field.");
-        return;
-      }
-      setCustomFields((prev) => prev.filter((f) => f.id !== id));
-    } catch {
-      setCustomNotice("Could not delete the field.");
-    }
-  }
-
-  // Insert a custom field as a real document field: wraps the current
-  // selection (or appends the label at the cursor) as a tagged content
-  // control, then fills it with the stored value.
-  async function handleUseCustomField(field: CustomField) {
-    const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || fieldBusy) return;
-    setFieldBusy(true);
-    setCustomNotice(null);
-    try {
-      const selection = await doc.selection.current();
-      const target = selection?.selectionTarget ?? null;
-      if (!target) {
-        setCustomNotice("Place the cursor (or select text) in the document first.");
-        return;
-      }
-      const receipt = await doc.create.contentControl({
-        kind: "inline",
-        controlType: "text",
-        tag: field.label,
-        alias: field.label,
-        at: target,
-      });
-      if (receipt && receipt.success === false) {
-        setCustomNotice("This selection can't become a field (try plain text).");
-        return;
-      }
-      if (field.value) {
-        const matches = await doc.contentControls.selectByTag({ tag: field.label });
-        const items: Array<Record<string, any>> = Array.isArray(matches)
-          ? matches
-          : (matches?.items ?? []);
-        for (const item of items) {
-          await doc.contentControls.replaceContent({
-            target: item.target,
-            content: field.value,
-            format: "text",
-            overrideContentLock: true,
-          });
-        }
-      }
-      await refreshFields();
-      markDirty();
-    } catch (err) {
-      setCustomNotice(
-        err instanceof Error ? err.message : "Could not use the field.",
-      );
-    } finally {
-      setFieldBusy(false);
-    }
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -1172,30 +1098,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               </Button>
             </div>
 
-            <div className="flex gap-1 rounded-full bg-muted p-0.5">
-              {(
-                [
-                  ["auto", "Automatic"],
-                  ["custom", "Custom"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setTab(key)}
-                  className={`flex-1 rounded-full px-2 py-1 text-xs transition-colors ${
-                    tab === key
-                      ? "bg-background font-medium text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {tab === "auto" ? (
-              <>
             {isTemplate && (
             <div className="flex flex-col gap-2">
               <Button
@@ -1208,32 +1110,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               >
                 <Sparkles className="size-3.5" />
                 {discoverBusy ? "Discovering…" : "Discover fields"}
-              </Button>
-              <Select
-                value={profileKey}
-                onValueChange={(value) => setProfileKey(value ?? "")}
-                disabled={status !== "ready"}
-              >
-                <SelectTrigger className="w-full text-xs">
-                  <SelectValue placeholder="Profile field" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PROFILE_KEYS.map((key) => (
-                    <SelectItem key={key} value={key} className="text-xs">
-                      {key}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleMakeField}
-                disabled={status !== "ready" || fieldBusy || !profileKey}
-                className="rounded-full"
-                title="Select text in the document, then click to make it a template field"
-              >
-                {fieldBusy ? "Working…" : "Make field from selection"}
               </Button>
               {fieldNotice && (
                 <span className="text-xs text-destructive">{fieldNotice}</span>
@@ -1312,115 +1188,70 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Select text in the document, name the field, and click “Make field
-                from selection”.
+                Highlight text in the document to make a field, or use Discover
+                fields.
               </p>
-            )}
-              </>
-            ) : (
-              /* Custom tab: user-defined fields stored in the database */
-              <div className="flex min-h-0 flex-1 flex-col gap-2">
-                <div className="flex flex-col gap-2 rounded-xl border bg-background p-2">
-                  <Input
-                    value={newCustomLabel}
-                    onChange={(event) => setNewLabel(event.target.value)}
-                    placeholder="Field name (e.g. tax_no)"
-                    className="h-7 text-xs"
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && newCustomLabel.trim()) {
-                        event.preventDefault();
-                        void handleAddCustomField();
-                      }
-                    }}
-                  />
-                  <Input
-                    value={newCustomValue}
-                    onChange={(event) => setNewValue(event.target.value)}
-                    placeholder="Value (optional)"
-                    className="h-7 rounded-full bg-muted/60 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void handleAddCustomField()}
-                    disabled={!newCustomLabel.trim()}
-                    className="rounded-full"
-                  >
-                    Add field
-                  </Button>
-                </div>
-                {customNotice && (
-                  <span className="text-xs text-destructive">{customNotice}</span>
-                )}
-                {customFieldsLoading ? (
-                  <p className="text-xs text-muted-foreground">Loading…</p>
-                ) : customFields.length > 0 ? (
-                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                    {customFields.map((field) => (
-                      <div
-                        key={field.id}
-                        className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="truncate text-xs font-medium"
-                            title={field.label}
-                          >
-                            {field.label}
-                          </span>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                            title={`Delete field "${field.label}"`}
-                            onClick={() => void handleDeleteCustomField(field.id)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </div>
-                        <Input
-                          defaultValue={field.value ?? ""}
-                          placeholder="value"
-                          className="h-6 w-full rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
-                          onBlur={(event) => {
-                            if (event.target.value !== (field.value ?? "")) {
-                              void handleUpdateCustomField(field.id, {
-                                value: event.target.value,
-                              });
-                            }
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              void handleUpdateCustomField(field.id, {
-                                value: event.currentTarget.value,
-                              });
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
-                          title="Insert this field into the document at the cursor (fills with the stored value)"
-                          disabled={status !== "ready" || fieldBusy}
-                          onClick={() => void handleUseCustomField(field)}
-                        >
-                          <Sparkles className="size-3 shrink-0" />
-                          Insert into document
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    No custom fields yet. Add one above — it's saved to the
-                    database and available in any document.
-                  </p>
-                )}
-              </div>
             )}
           </aside>
         )}
+
+          {popup && (
+            <div
+              ref={popupRef}
+              className="fixed z-50 flex w-64 flex-col gap-1.5 rounded-xl border bg-background p-2 shadow-lg"
+              style={{ left: popup.x, top: popup.y, transform: "translateX(-50%)" }}
+            >
+              <Input
+                autoFocus
+                value={popupName}
+                onChange={(event) => setPopupName(event.target.value)}
+                placeholder="Field name (e.g. Tax No)"
+                className="h-7 text-xs"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void handlePopupCreate();
+                  }
+                  if (event.key === "Escape") {
+                    setPopup(null);
+                  }
+                }}
+              />
+              <Select
+                value={popupProfileKey}
+                onValueChange={(value) => setPopupProfileKey(value ?? "")}
+              >
+                <SelectTrigger className="h-7 w-full text-xs">
+                  <SelectValue placeholder="Link to profile field (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROFILE_KEYS.map((k) => (
+                    <SelectItem key={k} value={k} className="text-xs">
+                      {k}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="flex justify-end gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  onClick={() => setPopup(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 rounded-full text-xs"
+                  disabled={!popupName.trim() || fieldBusy}
+                  onClick={() => void handlePopupCreate()}
+                >
+                  {fieldBusy ? "Creating…" : "Create field"}
+                </Button>
+              </div>
+            </div>
+          )}
       </div>
     </div>
   );
