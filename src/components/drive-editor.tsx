@@ -305,16 +305,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       for (const pattern of patterns) {
       // A multi-line block (address) can't match: Superdoc's query.match
       // searches each paragraph's text separately, so no pattern containing
-      // \n ever matches. Instead each line of the block becomes its own
-      // inline content control sharing the SAME tag; autofill then fills
-      // line i of the value into control i.
+      // \n ever matches. Each line of the block becomes its own inline
+      // content control with a NUMBERED tag (tag_line_1, tag_line_2, …) so
+      // every line is independently fillable in the sidebar.
       if (pattern.includes("\n")) {
         const lines = pattern
           .split("\n")
           .map((l) => l.trim())
           .filter(Boolean);
         let lineMatches = 0;
-        for (const line of lines) {
+        for (const [lineIdx, line] of lines.entries()) {
           try {
             const result = await doc.query.match({
               select: { type: "text", pattern: line, caseSensitive: true },
@@ -329,8 +329,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           await doc.create.contentControl({
             kind: "inline",
             controlType: "text",
-            tag: field.tag,
-            alias: field.alias,
+            tag: lines.length > 1 ? `${field.tag}_line_${lineIdx + 1}` : field.tag,
+            alias: lines.length > 1 ? `${field.alias} (line ${lineIdx + 1})` : field.alias,
             at: match.target,
           });
           lineMatches += 1;
@@ -543,10 +543,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  // Fill every control with the given tag from one sidebar value. A
-  // multi-line tag has one control per line (discovery wraps each line of
-  // the block separately): control i gets line i of the value. A single-line
-  // value fills every control with the whole value.
+  // Fill every control with the given tag from one sidebar value. Multi-line
+  // blocks are wrapped as numbered tags (tag_line_1, …), so this fills all
+  // controls of exactly one tag with the whole value.
   async function fillTagControls(
     doc: Record<string, any>,
     tag: string,
@@ -557,14 +556,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       ? matches
       : (matches?.items ?? []);
     if (items.length === 0) return false;
-    const lines = value.includes("\n")
-      ? value.split("\n").map((l) => l.trim())
-      : [value];
     let ok = true;
-    for (const [i, item] of items.entries()) {
+    for (const item of items) {
       const receipt = await doc.contentControls.replaceContent({
         target: item.target,
-        content: lines[i] ?? "",
+        content: value,
         format: "text",
         overrideContentLock: true,
       });
@@ -691,10 +687,33 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const doc = superdocRef.current?.activeEditor?.doc;
       if (!doc) return;
       const filledTags = new Set<string>();
+      // Address values stored in the profile are comma-joined single-line
+      // strings. Split them on commas into address lines and fill
+      // "tag_line_1", "tag_line_2", … controls (discovery wraps each line of
+      // a multi-line block as its own numbered tag). If no _line_ siblings
+      // exist, the whole value goes to the plain tag.
+      const fillWithLineSplit = async (tag: string, value: string) => {
+        const segments = value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const lineTags = segments
+          .map((_, i) => `${tag}_line_${i + 1}`)
+          .filter((t) => fields.some((f) => f.tag === t));
+        if (segments.length > 1 && lineTags.length > 0) {
+          let any = false;
+          for (const [i, seg] of segments.entries()) {
+            const lineTag = `${tag}_line_${i + 1}`;
+            if (!lineTags.includes(lineTag)) continue;
+            if (await fillTagControls(doc, lineTag, seg)) any = true;
+          }
+          return any;
+        }
+        return fillTagControls(doc, tag, value);
+      };
       for (const { tag, value } of pending) {
         try {
-          const ok = await fillTagControls(doc, tag, value);
-          if (ok) filledTags.add(tag);
+          if (await fillWithLineSplit(tag, value)) filledTags.add(tag);
         } catch {
           // Skip fields that fail; the user can still fill them manually.
         }
