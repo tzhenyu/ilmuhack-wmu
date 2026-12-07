@@ -949,6 +949,29 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
+        // A tag like "registered_address_block_line_3" already names one line
+        // of a block; distribute the value across its _line_N siblings so
+        // each control gets its own segment (extras are dropped, not
+        // duplicated into every line — comma-less addresses yield one segment
+        // each, which is the common case). Values with no _line_ siblings or
+        // plain tags keep the whole value.
+        const selfLine = tag.match(/_line_(\d+)$/);
+        if (selfLine) {
+          const base = tag.slice(0, selfLine.index);
+          const lineTags = segments
+            .map((_, i) => `${base}_line_${i + 1}`)
+            .filter((t) => fields.some((f) => f.tag === t));
+          if (lineTags.length > 0) {
+            let any = false;
+            for (const [i, seg] of segments.entries()) {
+              const lineTag = `${base}_line_${i + 1}`;
+              if (!lineTags.includes(lineTag)) continue;
+              if (await fillTagControls(doc, lineTag, seg)) any = true;
+            }
+            return any;
+          }
+          return fillTagControls(doc, tag, value);
+        }
         const lineTags = segments
           .map((_, i) => `${tag}_line_${i + 1}`)
           .filter((t) => fields.some((f) => f.tag === t));
