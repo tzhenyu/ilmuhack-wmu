@@ -261,10 +261,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       if (popupRef.current) setPopup(null);
     };
     // Right-click on a selection also opens the "Make a field" popup (at the
-    // cursor). The browser's own menu still appears — this adds the shortcut
-    // path without suppressing it.
+    // cursor), in any mode on templates — viewing included. The browser's own
+    // menu still appears above it.
     const onContextMenu = (e: MouseEvent) => {
-      if (!editFieldsMode) return;
+      if (!isTemplate) return;
       const sel = window.getSelection();
       const node = sel?.anchorNode;
       if (inPopupOrPortal(node)) return;
@@ -292,7 +292,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       document.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [status, editFieldsMode]);
+  }, [status, editFieldsMode, isTemplate]);
 
   // Double-click inside a template field selects the WHOLE field content.
   // The browser's native double-click only selects a word; preventing it and
