@@ -130,8 +130,9 @@ export function startWorkspaceTour(
       },
     },
     {
-      // Spotlight the whole assistant panel, not just the tab trigger.
-      element: '[data-tour="ai-panel"]',
+      // Distinct selector: a sidebar button also carries data-tour="ai-panel",
+      // and driver would resolve that first match instead of the panel.
+      element: 'aside[data-tour="ai-panel"]',
       popover: {
         title: "8 · The extracted profile",
         side: "left",

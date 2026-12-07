@@ -1102,7 +1102,7 @@ export function WorkspaceShell() {
           </nav>
         )}
         <div className="mt-auto pt-5">
-          <button type="button" data-tour="ai-panel" title="DocEx Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
+          <button type="button" data-tour="ai-panel-toggle" title="DocEx Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
             <Sparkles className="size-4 shrink-0" />
             {!sidebarCollapsed && <span><span className="block text-xs font-semibold">DocEx Assistant</span><span className="text-[10px] text-white/60">AI conversation workspace</span></span>}
           </button>
