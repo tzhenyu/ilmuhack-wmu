@@ -50,15 +50,14 @@ export function startWorkspaceTour(actions: TourActions): void {
     },
     {
       element: '[data-tour="file-item"]',
-      advanceOn: "click",
+      advanceOn: "dblclick",
       waitForElement: 10000,
       onElementMissing: "stay",
       popover: {
-        title: "2 · Open a template",
+        title: "2 · Open a template in the editor",
         description:
-          "Here are your templates. <b>Click resi.docx (or any document) to continue.</b> Its fields are what other documents will borrow.",
-        showButtons: ["previous", "close"],
-        prevBtnText: "Back",
+          "Here are your templates. <b>Double-click resi.docx (or any document)</b> — that opens it in the document editor, where the tour continues.",
+        showButtons: ["close"],
       },
     },
     {
@@ -98,7 +97,7 @@ export function startWorkspaceTour(actions: TourActions): void {
       popover: {
         title: "That's the loop 🎉",
         description:
-          "Templates define fields → company folders feed ILMU the facts → new documents apply them. In the editor, try <b>Discover fields</b> on a template — the tour continues there.",
+          "Templates define fields → company folders feed ILMU the facts → new documents apply them. Double-clicking resi.docx earlier opened the editor — the field tour lives there.",
       },
     },
   ];
