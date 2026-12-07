@@ -1,24 +1,20 @@
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { isGuest, shouldAutoStartTour, markTourDone } from "../../src/lib/tour";
 
 // Node 22+ has localStorage behind --localstorage-file; provide a minimal
-// stub since tour.ts only needs get/set.
+// stub since tour.ts only needs get/set. Hoisted above imports is fine:
+// tour.ts touches localStorage only inside function bodies at call time.
 const store = new Map<string, string>();
-const localStorageStub: Storage = {
-  getItem: (k) => store.get(k) ?? null,
-  setItem: (k, v) => void store.set(k, v),
-  removeItem: (k) => void store.delete(k),
+vi.stubGlobal("localStorage", {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
   clear: () => store.clear(),
-  key: (i) => [...store.keys()][i] ?? null,
+  key: (i: number) => [...store.keys()][i] ?? null,
   get length() {
     return store.size;
   },
-};
-
-beforeAll(() => {
-  vi.stubGlobal("localStorage", localStorageStub);
 });
-
-import { isGuest, shouldAutoStartTour, markTourDone } from "../../src/lib/tour";
 
 describe("tour state", () => {
   it("treats only test@example.com as guest", () => {
@@ -27,14 +23,18 @@ describe("tour state", () => {
     expect(isGuest(undefined)).toBe(false);
   });
 
-  it("auto-starts only for guests without the done flag", () => {
-    expect(shouldAutoStartTour("test@example.com")).toBe(true);
-    expect(shouldAutoStartTour("someone@else.com")).toBe(false);
+  it("auto-starts only for guests without the per-tour done flag", () => {
+    expect(shouldAutoStartTour("test@example.com", "workspace")).toBe(true);
+    expect(shouldAutoStartTour("someone@else.com", "workspace")).toBe(false);
+    expect(shouldAutoStartTour(undefined, "editor")).toBe(false);
   });
 
-  it("markTourDone persists and suppresses auto-start", () => {
-    markTourDone();
-    expect(localStorage.getItem("ilmu.tourDone")).toBe("1");
-    expect(shouldAutoStartTour("test@example.com")).toBe(false);
+  it("markTourDone persists per tour and suppresses auto-start", () => {
+    markTourDone("workspace");
+    markTourDone("editor");
+    expect(store.get("ilmu.tourDone.workspace")).toBe("1");
+    expect(store.get("ilmu.tourDone.editor")).toBe("1");
+    expect(shouldAutoStartTour("test@example.com", "workspace")).toBe(false);
+    expect(shouldAutoStartTour("test@example.com", "editor")).toBe(false);
   });
 });

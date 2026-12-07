@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { EditorTour } from "@/components/editor-tour";
 import {
   Eye,
   EyeOff,
@@ -1277,6 +1278,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
   return (
     <div className="flex h-full flex-col bg-background">
+      <EditorTour isTemplate={isTemplate} />
       {/* Docs-style header: doc icon, title, status, save */}
       <header className="flex items-center justify-between gap-4 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -1373,7 +1375,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         </div>
 
         {(
-          <aside className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
+          <aside data-tour="field-panel" className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 <Sparkles className="size-4" />
@@ -1388,6 +1390,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 size="sm"
                 variant={showFieldBoxes ? "ghost" : "outline"}
                 onClick={() => setShowFieldBoxes((v) => !v)}
+                data-tour="show-fields"
                 title={showFieldBoxes ? "Hide field boxes on document" : "Show field boxes on document"}
                 className="h-7 rounded-full px-2"
               >
@@ -1401,6 +1404,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 size="sm"
                 variant="ghost"
                 onClick={() => setEditFieldsMode((v) => !v)}
+                data-tour="edit-fields"
                 disabled={status !== "ready" || fields.length === 0}
                 className="h-7 rounded-full px-2 text-xs"
                 title="Edit field names inline"
@@ -1416,6 +1420,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 size="sm"
                 variant="outline"
                 onClick={() => void handleDiscoverFields()}
+                data-tour="discover-fields"
                 disabled={status !== "ready" || discoverBusy}
                 className="gap-1.5 rounded-full"
                 title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
@@ -1492,6 +1497,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         title={`Delete field "${field.alias || field.tags[0]}" (keeps its text)`}
                         disabled={status !== "ready" || fieldBusy}
                         onClick={() => void handleDeleteField(field.tags)}
+                        {...(index === 0 ? { "data-tour": "delete-field" } : {})}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>

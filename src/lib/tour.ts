@@ -1,21 +1,24 @@
 const GUEST_EMAIL = "test@example.com";
-const TOUR_DONE_KEY = "ilmu.tourDone";
 
 export function isGuest(email: string | undefined): boolean {
   return email === GUEST_EMAIL;
 }
 
-export function shouldAutoStartTour(email: string | undefined): boolean {
+// Per-tour done flags: `ilmu.tourDone.workspace` / `ilmu.tourDone.editor`.
+export function shouldAutoStartTour(
+  email: string | undefined,
+  tour: "workspace" | "editor",
+): boolean {
   if (!isGuest(email)) return false;
   try {
-    return localStorage.getItem(TOUR_DONE_KEY) !== "1";
+    return localStorage.getItem(`ilmu.tourDone.${tour}`) !== "1";
   } catch {
     return false;
   }
 }
 
-export function markTourDone(): void {
+export function markTourDone(tour: "workspace" | "editor"): void {
   try {
-    localStorage.setItem(TOUR_DONE_KEY, "1");
+    localStorage.setItem(`ilmu.tourDone.${tour}`, "1");
   } catch {}
 }

@@ -110,17 +110,20 @@ function MenuDropdownButton({
   contentAlign = "start",
   children,
   "aria-label": ariaLabel,
+  "data-tour": dataTour,
   ...props
 }: MenuPrimitive.Trigger.Props & {
   label: React.ReactNode
   contentClassName?: string
   contentAlign?: "start" | "center" | "end"
   children: React.ReactNode
+  "data-tour"?: string
 }) {
   return (
     <Menu {...props}>
       <MenuTrigger
         aria-label={ariaLabel}
+        data-tour={dataTour}
         className={cn(
           "group/menu-btn inline-flex items-center justify-between gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium whitespace-nowrap text-primary-foreground transition-all outline-none select-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-primary/90 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
           className
