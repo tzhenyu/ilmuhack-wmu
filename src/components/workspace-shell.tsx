@@ -113,7 +113,7 @@ const WORKSPACE_SECTIONS: NavSection[] = [
 ];
 
 const ORG_SECTIONS: NavSection[] = [
-  { key: "folders", label: "Folders", icon: FolderOpen, hint: "Browse folders" },
+  { key: "folders", label: "My Documents", icon: FolderOpen, hint: "Browse folders" },
   { key: "templates", label: "Templates", icon: Star, hint: "Reusable document templates" },
 ];
 
@@ -123,7 +123,7 @@ const SECTION_TITLES: Record<SectionKey, string> = {
   starred: "Starred",
   shared: "Shared with Me",
   trash: "Trash",
-  folders: "Folders",
+  folders: "My Documents",
   templates: "Templates",
 };
 
