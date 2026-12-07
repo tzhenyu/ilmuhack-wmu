@@ -5,8 +5,9 @@ import { driver, type DriveStep, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
 import { shouldAutoStartTour, markTourDone } from "@/lib/tour";
 
-// Second leg of the guest tour: field workflow inside the document editor
-// (open on a template). Guides Discover fields → Edit → toggle → delete.
+// Second leg of the guest tour: field workflow inside the template editor.
+// Coach mode — the user performs each action on the highlighted element and
+// the tour advances on their click. ✕ skips; Back retraces.
 export function EditorTour({ isTemplate }: { isTemplate: boolean }): null {
   const started = useRef(false);
   useEffect(() => {
@@ -38,50 +39,54 @@ export function startEditorTour(): void {
   if (activeDriver?.isActive()) activeDriver.destroy();
   const steps: DriveStep[] = [
     {
-      element: '[data-tour="field-panel"]',
-      popover: {
-        title: "Template fields",
-        description:
-          "This panel lists every field the template defines — sender name, tracking number, date, and so on. Fields are what make the template reusable.",
-      },
-    },
-    {
       element: '[data-tour="discover-fields"]',
+      advanceOn: "click",
       popover: {
-        title: "Discover fields",
+        title: "Make the fields",
         description:
-          "Click Discover fields and ILMU's AI scans the document for key/value pairs and turns them into template fields automatically.",
+          "This template defines fields other documents reuse. <b>Click “Discover fields”</b> and ILMU's AI scans the document for key/value pairs and turns them into fields.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       element: '[data-tour="show-fields"]',
+      advanceOn: "click",
       popover: {
-        title: "Show / hide field boxes",
+        title: "See them on the page",
         description:
-          "Toggle the field boxes on the document — each field is highlighted with its label chip so you can see exactly what gets filled.",
+          "<b>Click the eye icon to toggle field boxes</b> — each field is highlighted on the document with its label chip, so you see exactly what gets filled.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       element: '[data-tour="edit-fields"]',
+      advanceOn: "click",
       popover: {
-        title: "Edit field names",
+        title: "Rename a field",
         description:
-          "Edit renames fields inline — click a field's name in the panel and type the new name. You can also select text in the document to make a new field.",
+          "<b>Click “Edit”</b> — field names become editable inputs in the panel. Type a new name and click away. (You can also select text in the document to make a brand-new field.)",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       element: '[data-tour="delete-field"]',
+      advanceOn: "click",
       popover: {
-        title: "Delete a field",
+        title: "Remove one",
         description:
-          "The trash icon removes a field from the template (its text stays in the document).",
+          "<b>Click the trash icon on the first field</b> to delete it — the text stays in the document, only the field goes.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       popover: {
         title: "Templates done ✅",
         description:
-          "That's the template workflow. Next: open a company folder in the workspace and hit Update — then create a document from this template and watch ILMU apply the fields.",
+          "You can create, discover, edit, and delete fields. Next: open a company folder in the workspace and hit <b>Update</b>, then create a document from this template and watch ILMU apply the fields.",
       },
     },
   ];

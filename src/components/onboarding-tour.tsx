@@ -7,8 +7,8 @@ import { shouldAutoStartTour, markTourDone } from "@/lib/tour";
 import { createClient } from "@/lib/supabase/browser";
 
 // Actions the workspace tour needs the shell to perform (navigate sections,
-// open folders, switch assistant tab, open a file). Passed from
-// WorkspaceShell, which owns that state.
+// open folders, switch assistant tab). Passed from WorkspaceShell, which
+// owns that state.
 export type TourActions = {
   goToSection: (key: "documents" | "templates") => void;
   openAiTab: (tab: "info" | "chat") => void;
@@ -21,54 +21,84 @@ function stopActiveTour() {
   activeDriver = null;
 }
 
+// Coach-mode steps: the user performs the action on the highlighted element
+// and the tour advances on their click (advanceOn). Back still works, ✕
+// skips everything. Steps whose element is off-screen get the UI driven to
+// them via onHighlightStarted.
 export function startWorkspaceTour(actions: TourActions): void {
   stopActiveTour();
 
   const steps: DriveStep[] = [
     {
       popover: {
-        title: "Welcome to ILMU Workspace",
+        title: "Welcome to ILMU Workspace 👋",
         description:
-          "ILMU turns your company documents into living, reusable knowledge. This quick tour shows you the workflow in 5 stops — click Next, or the ✕ to skip anytime.",
+          "ILMU turns your company documents into living, reusable knowledge. You'll do it yourself in 5 mini-tasks — follow each instruction and the tour moves on when you act. ✕ skips anytime.",
+        nextBtnText: "Start",
       },
     },
     {
       element: '[data-tour="templates-nav"]',
+      advanceOn: "click",
       popover: {
-        title: "Templates",
+        title: "1 · Your first task",
         description:
-          "The Templates folder holds reusable document templates (like resi.docx). Each template defines fields — sender name, tracking number, date — that other documents can reuse.",
+          "Templates hold reusable document templates (like resi.docx) whose fields other documents reuse. <b>Click “Templates” in the sidebar to continue.</b>",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
+      },
+    },
+    {
+      element: '[data-tour="file-item"]',
+      advanceOn: "click",
+      waitForElement: 10000,
+      onElementMissing: "stay",
+      popover: {
+        title: "2 · Open a template",
+        description:
+          "Here are your templates. <b>Click resi.docx (or any document) to continue.</b> Its fields are what other documents will borrow.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       element: '[data-tour="folders-nav"]',
+      advanceOn: "click",
       popover: {
-        title: "Company folders",
+        title: "3 · Company folders",
         description:
-          "Company folders (e.g. Contoh Jaya) hold all the documents for one company. Opening a folder lets ILMU extract and keep that company's info up to date.",
+          "Company folders (e.g. <b>Contoh Jaya</b>) hold all documents for one company. <b>Click “Folders” in the sidebar to continue.</b>",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
-      element: '[data-tour="ai-panel"]',
+      element: '[data-tour="company-info"]',
+      advanceOn: "click",
       popover: {
-        title: "Company Info",
+        title: "4 · Company info",
         description:
-          "With a company folder open, the Company Info panel shows everything ILMU has learned. Click Update and ILMU re-reads the folder's files to pull the latest info.",
+          "Open a company folder and this Company Info tab shows everything ILMU has learned about it. <b>Click the “Company Info” tab to continue.</b> Later, use <b>Update</b> there to re-read the folder and pull the latest info.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       element: '[data-tour="create-new"]',
+      advanceOn: "click",
       popover: {
-        title: "Create from a template",
+        title: "5 · Create from a template",
         description:
-          "Create New → New from Template starts a new document from a template. ILMU fills each template field with the company's info — your document writes itself.",
+          "Last task: <b>click “Create New” to continue.</b> Then pick <b>New from Template</b> — ILMU fills each template field with the company's info, so the document writes itself.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
       },
     },
     {
       popover: {
-        title: "That's the loop",
+        title: "That's the loop 🎉",
         description:
-          "Templates define fields → company folders feed ILMU the facts → new documents apply them. Try it: open Templates, click resi.docx, and use Discover fields. 🎉",
+          "Templates define fields → company folders feed ILMU the facts → new documents apply them. In the editor, try <b>Discover fields</b> on a template — the tour continues there.",
       },
     },
   ];
@@ -85,12 +115,11 @@ export function startWorkspaceTour(actions: TourActions): void {
       activeDriver = null;
     },
     onHighlightStarted: (element, step, options) => {
-      // Drive the UI to match the step: opening Templates/Folders sections
-      // and the Company Info tab makes the spotlighted element visible.
       const index = options.state.activeIndex;
-      if (index === 1) actions.goToSection("templates");
-      if (index === 2) actions.goToSection("documents");
-      if (index === 3) actions.openAiTab("info");
+      // Drive the UI so the spotlighted element exists/visible. Don't
+      // override sections the user has already navigated to themselves.
+      if (index === 1 || index === 3) actions.goToSection("templates");
+      if (index === 4) actions.openAiTab("info");
     },
   });
   activeDriver.drive();
