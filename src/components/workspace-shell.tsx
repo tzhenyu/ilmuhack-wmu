@@ -1472,9 +1472,6 @@ export function WorkspaceShell() {
                   {extracting ? "Extracting…" : "Extract"}
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={openTemplateDialog}>
-                <Star /><span className="hidden sm:inline">New from Template</span>
-              </Button>
               <Button variant="outline" size="sm" onClick={refreshFiles} disabled={loading}>
                 <RefreshCw className={cn(loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span>
               </Button>
