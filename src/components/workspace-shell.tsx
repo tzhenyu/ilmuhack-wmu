@@ -1114,7 +1114,11 @@ export function WorkspaceShell() {
           </nav>
         )}
         <div className="mt-auto pt-5">
-          <button type="button" onClick={() => { setStorageOpen(true); setMobileNavOpen(false); }} title="Storage usage" className={cn("flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 text-left hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
+          <button type="button" data-tour="ai-panel" title="ILMU Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
+            <Sparkles className="size-4 shrink-0" />
+            {!sidebarCollapsed && <span><span className="block text-xs font-semibold">ILMU Assistant</span><span className="text-[10px] text-white/60">AI conversation workspace</span></span>}
+          </button>
+          <button type="button" onClick={() => { setStorageOpen(true); setMobileNavOpen(false); }} title="Storage usage" className={cn("mt-2 flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 text-left hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
             <HardDrive className="size-4 shrink-0" />
             {!sidebarCollapsed && <span><span className="block text-xs font-semibold">Storage usage</span><span className="text-[10px] text-white/60">View current folder usage</span></span>}
           </button>
@@ -1418,7 +1422,7 @@ export function WorkspaceShell() {
               {subfolder && <span className="flex items-center gap-1 font-medium text-primary"><ChevronRight className="size-3"/>{subfolder.name}</span>}
             </nav>
           </div>
-          <div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen}><Sparkles /> <span className="hidden sm:inline">Assistant</span></Button></div>
+          <div className="flex items-center gap-2"></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="ilmu-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
