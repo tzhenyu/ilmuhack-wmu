@@ -45,7 +45,7 @@ type TemplateField = {
   profileValue: string | null;
 };
 
-type CompanyProfile = Record<string, string | null>;
+type CompanyProfile = Record<string, string | string[] | null>;
 
 // jsonb columns (registered_address, business_address) arrive as objects;
 // flatten them to a single-line string so template fills don't paste
@@ -54,6 +54,12 @@ function profileValue(profile: CompanyProfile | null, key: string): string | nul
   const v = profile?.[key];
   if (v == null) return null;
   if (typeof v === "string") return v;
+  // Address facts extract as arrays of printed LINES — join with newlines so
+  // _line_N suggestion logic can map each line tag to its own segment.
+  if (Array.isArray(v)) {
+    const lines = v.filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    return lines.length ? lines.join("\n") : null;
+  }
   if (typeof v === "object") {
     return Object.values(v)
       .filter((x): x is string => typeof x === "string" && x.trim() !== "")
@@ -912,17 +918,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           profileValue(profile, "registered_address") ??
           profileValue(profile, "business_address");
         if (!full?.trim()) return null;
-        // Line tags ("..._line_3", "..._block_line_2") get their own segment;
-        // plain tags get the whole comma-joined value.
+        // Address values are newline-joined lines (extraction stores them as
+        // line arrays). A line tag gets its own line; a plain tag gets the
+        // whole value with lines joined by ", ". Commas still segment
+        // newline-less legacy rows.
+        const segments = full
+          .split(/\n|,(?=\s*\S)/)
+          .map((s) => s.trim())
+          .filter(Boolean);
         const lineMatch = lower.match(/_line_(\d+)$/);
         if (lineMatch) {
-          const segments = full
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
           return segments[Number(lineMatch[1]) - 1] ?? null;
         }
-        return full;
+        return segments.join(", ");
       }
       return null;
     },
