@@ -1345,18 +1345,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           <aside className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
-                <Button
-                  size="sm"
-                  variant={showFieldBoxes ? "ghost" : "outline"}
-                  onClick={() => setShowFieldBoxes((v) => !v)}
-                  title={showFieldBoxes ? "Hide field boxes on document" : "Show field boxes on document"}
-                >
-                  {showFieldBoxes ? (
-                    <Eye className="size-4" />
-                  ) : (
-                    <EyeOff className="size-4" />
-                  )}
-                </Button>
                 <Sparkles className="size-4" />
                 Template fields
                 {fields.length > 0 && (
@@ -1365,6 +1353,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                   </Badge>
                 )}
               </span>
+              <Button
+                size="sm"
+                variant={showFieldBoxes ? "ghost" : "outline"}
+                onClick={() => setShowFieldBoxes((v) => !v)}
+                title={showFieldBoxes ? "Hide field boxes on document" : "Show field boxes on document"}
+                className="h-7 rounded-full px-2"
+              >
+                {showFieldBoxes ? (
+                  <Eye className="size-4" />
+                ) : (
+                  <EyeOff className="size-4" />
+                )}
+              </Button>
               <Button
                 size="sm"
                 variant="ghost"
