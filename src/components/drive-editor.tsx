@@ -935,6 +935,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       return;
     }
     if (autoFilledRef.current || fieldBusy) return;
+    // Templates stay blank — suggestions show as chips in the sidebar; only
+    // normal docs (e.g. copies created from a template) auto-fill.
+    if (isTemplate) return;
     if (
       profile === null &&
       customFields.length === 0 &&
