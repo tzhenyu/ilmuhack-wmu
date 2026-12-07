@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/browser";
 // owns that state.
 export type TourActions = {
   goToSection: (key: "documents" | "templates") => void;
-  openAiTab: (tab: "info" | "chat") => void;
+  openAiTab: (tab: "info") => void;
 };
 
 let activeDriver: Driver | null = null;

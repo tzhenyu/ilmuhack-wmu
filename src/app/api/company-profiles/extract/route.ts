@@ -15,48 +15,6 @@ import { createClient } from "@/lib/supabase/server";
 import { ilmuModels } from "@/lib/ai/provider";
 import { extractionSchema } from "@/lib/extraction-schema";
 
-const CHANGE_TYPES = [
-  "name",
-  "address",
-  "directors",
-  "shareholders",
-  "capital",
-  "status",
-  "other",
-] as const;
-
-const changeSchema = z.object({
-  // Relevance gate for change events: true only when the document states
-  // that something about the company CHANGED (resolutions, filings, notices).
-  // Ordinary profile documents (a registry extract that just states facts)
-  // are not changes.
-  has_changes: z.boolean(),
-  changes: z.array(
-    z.object({
-      change_type: z.enum(CHANGE_TYPES),
-      old_value: z.string().nullable(),
-      new_value: z.string().nullable(),
-      effective_date: z.string().nullable(),
-      quote: z.string().nullable(),
-    }),
-  ),
-});
-
-const CHANGE_SYSTEM = `You detect company CHANGE events in a document's text.
-Set has_changes: true ONLY if the document states that something about the
-company itself changed or will change — e.g. name change resolutions, change of
-registered address notices, appointment/resignation of directors, transfers of
-shares, changes of issued capital, status changes (strike-off, conversion…).
-A registry extract that merely states current facts is NOT a change, even if it
-mentions a former name in passing — only report a change when a document's
-purpose is to record or effect the change.
-For each change return:
-- change_type: one of name, address, directors, shareholders, capital, status, other
-- old_value / new_value: short free-text states before and after (null if not stated)
-- effective_date: the real calendar date the change takes effect, formatted
-  YYYY-MM-DD (convert DD-MM-YYYY), null if not stated
-- quote: the verbatim sentence from the document that states the change, null if unclear
-Only report what the document itself says — never infer or guess.`;
 
 
 type Extraction = z.infer<typeof extractionSchema>;
@@ -246,67 +204,6 @@ function extractCompanyFromPath(path: string) {
 // upload time; fall back to flat text for rows extracted before it existed.
 const docText = (doc: { content: string | null; content_html: string | null }) =>
   doc.content_html?.trim() ? doc.content_html : doc.content;
-
-async function detectChanges(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  uid: string,
-  company: string,
-  docs: {
-    bucket: string;
-    path: string;
-    content: string | null;
-    content_html: string | null;
-    updated_at: string;
-  }[],
-) {
-  let detected = 0;
-  for (const doc of docs) {
-    const text = docText(doc);
-    if (!text?.trim()) continue;
-    try {
-      const { object } = await generateObject({
-        model: ilmuModels.mini,
-        schema: changeSchema,
-        system: CHANGE_SYSTEM,
-        prompt: buildPrompt(doc.path, doc.updated_at, text),
-      });
-      if (!object.has_changes) continue;
-
-      for (const change of object.changes) {
-        const effective = parseDate(change.effective_date);
-        // (user_id, source_path, change_type, new_value) unique — re-running
-        // extraction over the same document doesn't duplicate notifications.
-        const { error } = await supabase.from("company_changes").upsert(
-          {
-            user_id: uid,
-            company,
-            change_type: change.change_type,
-            old_value: change.old_value,
-            new_value: change.new_value,
-            effective_date: effective,
-            quote: change.quote,
-            source_path: doc.path,
-            source_bucket: doc.bucket,
-          },
-          { onConflict: "user_id,source_path,change_type,new_value" },
-        );
-        if (error) {
-          console.error("[company-changes] upsert failed:", error.message);
-          continue;
-        }
-        detected += 1;
-      }
-    } catch (err) {
-      // Change detection is best-effort — a failure here must not abort the
-      // profile extraction.
-      console.error(
-        `[company-changes] detection failed for ${doc.path}:`,
-        err instanceof Error ? err.message : err,
-      );
-    }
-  }
-  return detected;
-}
 
 async function extractForCompany(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -501,9 +398,7 @@ async function extractForCompany(
     : await supabase.from("company_profiles").insert(profile);
   if (upsertError) throw new Error(upsertError.message);
 
-  const changesDetected = await detectChanges(supabase, uid, company, docs ?? []);
-
-  return { company, processed: processed.length, changesDetected };
+  return { company, processed: processed.length };
 }
 
 export async function POST(req: Request) {

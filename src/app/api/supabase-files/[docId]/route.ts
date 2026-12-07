@@ -140,14 +140,5 @@ export async function DELETE(request: Request, { params }: Params) {
       targets.map((t) => t.replace(new RegExp(`^${uid}/`), "").replace(/\/\.placeholder$/, "")),
     );
 
-  await supabase
-    .from("company_changes")
-    .delete()
-    .eq("user_id", uid)
-    .in(
-      "source_path",
-      targets.map((t) => t.replace(new RegExp(`^${uid}/`), "").replace(/\/\.placeholder$/, "")),
-    );
-
   return NextResponse.json({ ok: true });
 }
