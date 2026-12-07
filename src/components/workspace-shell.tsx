@@ -618,7 +618,10 @@ export function WorkspaceShell() {
       setTemplates(list);
       if (list.length > 0) {
         setSelectedTemplate(list[0]);
-        setTemplateDocName(`From ${list[0].name.replace(/\.docx$/i, "")}`);
+        // Default name: "<company folder> - <template name>" when inside a
+        // company subfolder, otherwise the bare template name.
+        const templateName = list[0].name.replace(/\.docx$/i, "");
+        setTemplateDocName(subfolder ? `${subfolder.name} - ${templateName}` : templateName);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load templates");
