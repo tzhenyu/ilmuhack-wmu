@@ -17,8 +17,12 @@ When the user asks you to create a document from a template:
 3. getTemplateFields to see what the template asks for.
 4. Map the user's stated values onto field tags. Where a field's profileValue
    matches what the user references (e.g. "current address" = the stored
-   profile value), use that profileValue. Values the user did not state and
+   profile value), use that profileValue VERBATIM — never output a placeholder
+   like "<replace with profile value>"; either the real value or leave the
+   tag out and list it in "unresolved". Values the user did not state and
    that have no profileValue go in "unresolved".
+   If getTemplateFields fails, say so and ask the user to retry — never
+   invent field tags or guess the template's structure.
 5. Output exactly one proposal by ending your reply with this exact JSON block on its own lines:
    <<<PROPOSAL
    { templatePath, folderPath, docName, fieldValues, unresolved }
@@ -27,7 +31,7 @@ When the user asks you to create a document from a template:
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
-  const origin = new URL(req.url).origin;
+  const cookie = req.headers.get("cookie");
 
   const modelMessages = await convertToModelMessages(messages);
 
@@ -66,7 +70,7 @@ export async function POST(req: Request) {
         inputSchema: z.object({ templatePath: z.string().min(1) }),
         execute: async ({ templatePath }) => {
           try {
-            return { fields: await templateFields(origin, templatePath) };
+            return { fields: await templateFields(cookie, templatePath) };
           } catch (err) {
             return { error: err instanceof Error ? err.message : "Could not read template fields." };
           }
