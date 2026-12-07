@@ -1271,7 +1271,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       </header>
 
       {/* Full-width toolbar row: SuperDoc tools + save */}
-      <div className="mt-3 flex items-center gap-2 border-y bg-muted/40 px-4 py-1.5">
+      <div className="flex items-center gap-2 border-y bg-muted/40 py-1">
         <div
           ref={toolbarRef}
           className="superdoc-toolbar min-w-0 flex-1"
