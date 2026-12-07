@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
-  ChevronDown,
   Eye,
   EyeOff,
   FileText,
@@ -111,7 +110,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   // True once the /api/company-profiles lookup has finished (or wasn't run).
-  const [showFields, setShowFields] = useState(true);
   // Toggles the YOLO-style field chrome (blue boxes + label chips) on the
   // document canvas itself, independent of the sidebar panel.
   const [showFieldBoxes, setShowFieldBoxes] = useState(true);
@@ -1272,34 +1270,15 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         </Button>
       </header>
 
-      {/* Full-width toolbar row: SuperDoc tools + template fields + save */}
+      {/* Full-width toolbar row: SuperDoc tools + save */}
       <div className="mt-3 flex items-center gap-2 border-y bg-muted/40 px-4 py-1.5">
         <div
           ref={toolbarRef}
           className="superdoc-toolbar min-w-0 flex-1"
         />
-          <div className="relative z-10 flex shrink-0 items-center gap-2 border-l bg-muted/40 pl-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowFields((v) => !v)}
-              className="gap-1.5"
-            >
-              <Sparkles className="size-4" />
-              Template fields
-              {fields.length > 0 && (
-                <Badge variant="secondary" className="ml-0.5 px-1.5">
-                  {fields.length}
-                </Badge>
-              )}
-              <ChevronDown
-                className={`size-3.5 transition-transform ${showFields ? "rotate-180" : ""}`}
-              />
-            </Button>
-        </div>
       </div>
 
-      {/* Document canvas with an optional template-fields sidebar on the right */}
+      {/* Document canvas with the template-fields sidebar on the right */}
       <div className="flex min-h-0 flex-1">
         <div
           className={`relative min-w-0 flex-1 overflow-auto bg-muted/60 superdoc-canvas ${showFieldBoxes ? "" : "hide-field-boxes"}`}
@@ -1312,7 +1291,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           </div>
         </div>
 
-        {showFields && (
+        {(
           <aside className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
