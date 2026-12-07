@@ -290,7 +290,7 @@
 .docex-outline { color:#52366F; background:white; border:1px solid #E1E4ED; padding:6px 9px; font-size:12px; }
 .docex-outline:hover,.docex-outline[aria-expanded=true] { background:#F0EEF4; }
 .docex-file-surface { overflow:hidden; box-shadow:0 4px 20px #1d356d08; }
-.docex-file-columns { grid-template-columns:minmax(0,1fr) 64px 90px 38px; gap:10px; }
+.docex-file-columns { grid-template-columns:minmax(0,1fr) 64px 90px 80px 38px; gap:10px; }
 .docex-file-icon { display:grid; place-items:center; width:32px; height:36px; flex:none; border-radius:9px; background:#52366f0e; }
 .docex-file-row { min-height:66px; }
 .docex-file-row:last-child { border-bottom:0; }

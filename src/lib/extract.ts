@@ -155,6 +155,7 @@ export async function upsertContent(
   content: string,
   contentHtml: string,
   status: "ready" | "failed",
+  origin: "upload" | "generated" = "upload",
 ) {
   // First path segment after the user folder is the company folder (null for
   // user-folder-root files). Object paths are prefixed `${uid}/…`.
@@ -170,6 +171,7 @@ export async function upsertContent(
       content,
       content_html: contentHtml || null,
       status,
+      origin,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "bucket,path" },

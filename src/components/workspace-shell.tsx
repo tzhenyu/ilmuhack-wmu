@@ -87,6 +87,7 @@ type DriveFile = {
   mimeType: string;
   size: string | number | null;
   modifiedTime: string | null;
+  origin?: "upload" | "generated";
 };
 
 const SUPABASE_BUCKET = "documents";
@@ -1530,6 +1531,7 @@ export function WorkspaceShell() {
                 </button>
               ))}
               <span className="text-right">Actions</span>
+              <span>Type</span>
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
@@ -1540,6 +1542,7 @@ export function WorkspaceShell() {
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-4 w-16" />
                     <Skeleton className="h-4 w-10" />
+                    <Skeleton className="h-4 w-12" />
                     <span />
                   </div>
                 ))}
@@ -1760,9 +1763,11 @@ function FileRow({
       </button>
       <span className="truncate text-muted-foreground">{file.isFolder ? "—" : formatSize(file.size)}</span>
       <span className="truncate text-muted-foreground">{formatDate(file.modifiedTime)}</span>
+      <span className="truncate text-muted-foreground">
+        {file.isFolder ? "Folder" : file.origin === "generated" ? "Generated" : "Document"}
+      </span>
       <div onClick={(event) => event.stopPropagation()}>
-        <MenuDropdownButton
-          label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
+        <MenuDropdownButton          label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
           className="docex-action h-8 w-8 justify-center rounded-md bg-transparent px-0 text-muted-foreground hover:bg-muted hover:text-foreground"
           contentClassName="w-48"
           contentAlign="end"

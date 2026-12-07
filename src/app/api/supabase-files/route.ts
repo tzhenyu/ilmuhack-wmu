@@ -69,6 +69,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  // Origin per path from doc_contents, so the UI can label template copies.
+  const { data: contents } = await supabase
+    .from("doc_contents")
+    .select("path, origin")
+    .eq("bucket", bucket)
+    .eq("user_id", uid);
+  const originByPath = new Map(
+    (contents ?? []).map((row) => [`${prefix}${row.path}`, row.origin as string]),
+  );
+
   return NextResponse.json({
     files: (files ?? [])
       .filter(
@@ -93,6 +103,7 @@ export async function GET(request: Request) {
         mimeType: file.metadata?.mimetype ?? "",
         size: file.metadata?.size ?? null,
         modifiedTime: file.updated_at ?? file.created_at,
+        origin: originByPath.get(`${prefix}${file.name}`) ?? "upload",
       })),
   });
 }
@@ -323,6 +334,7 @@ async function handleCreateFromTemplate(
         content,
         contentHtml,
         "ready",
+        "generated",
       );
     }
   } catch (err) {
