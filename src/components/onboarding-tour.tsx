@@ -180,8 +180,17 @@ export function OnboardingTour(): null {
     started.current = true;
     void (async () => {
       const supabase = createClient();
-      const { data } = await supabase.auth.getUser();
-      if (!shouldAutoStartTour(data.user?.email)) return;
+      // One-shot getUser() can race the session restore right after a
+      // navigation; retry until it returns a user (10s ceiling).
+      const deadline = Date.now() + 10000;
+      let email: string | undefined;
+      while (Date.now() < deadline) {
+        const { data } = await supabase.auth.getUser();
+        email = data.user?.email;
+        if (email) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      if (!shouldAutoStartTour(email)) return;
       if (peekTourLeg() === "home2") {
         startWorkspaceTour(TourActionsContext.current!, "home2");
       } else if (TourActionsContext.current) {

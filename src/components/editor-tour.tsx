@@ -107,6 +107,9 @@ function startEditorTour(
     {
       element: '[data-tour="home-link"]',
       advanceOn: "click",
+      // Arm the handoff as soon as this step shows — page unload on the
+      // anchor click must not be able to lose it.
+      onHighlightStarted: () => setTourLeg("home2"),
       popover: {
         title: "6 · Back to home",
         description:
