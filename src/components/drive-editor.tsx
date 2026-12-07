@@ -1022,6 +1022,40 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     [profile, customFields],
   );
 
+  // Fill every grouped field that has a stored suggestion. Used by the
+  // one-pass autofill on open and by the sidebar's "Fill all" button.
+  async function fillAllFields() {
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc || fieldBusy) return;
+    setFieldBusy(true);
+    setFieldNotice(null);
+    try {
+      let filled = 0;
+      for (const g of groupedFields) {
+        const v = suggestionFor(g.tags[0], g.profileValue);
+        if (!v?.trim()) continue;
+        let ok = true;
+        for (const tag of g.tags) {
+          if (!(await fillTagControls(doc, tag, v))) ok = false;
+        }
+        if (ok) filled += 1;
+      }
+      await refreshFields();
+      markDirty();
+      setFieldNotice(
+        filled > 0
+          ? `Filled ${filled} field${filled === 1 ? "" : "s"}`
+          : "No fields have a stored value to fill.",
+      );
+    } catch (err) {
+      setFieldNotice(
+        err instanceof Error ? err.message : "Autofill failed.",
+      );
+    } finally {
+      setFieldBusy(false);
+    }
+  }
+
   // One-pass autofill on document open: a copy created from a template gets
   // every field that has a stored value (profile link, profile key, custom
   // field, date/address fallback) filled automatically. The template itself
@@ -1031,25 +1065,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (status !== "ready" || isTemplate || !profile || fields.length === 0) return;
     if (autofilledDocRef.current === docId) return;
     autofilledDocRef.current = docId;
-    const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc) return;
-    void (async () => {
-      setFieldBusy(true);
-      try {
-        for (const g of groupedFields) {
-          const v = suggestionFor(g.tags[0], g.profileValue);
-          if (!v?.trim()) continue;
-          for (const tag of g.tags) await fillTagControls(doc, tag, v);
-        }
-        await refreshFields();
-        markDirty();
-      } finally {
-        setFieldBusy(false);
-      }
-    })();
-    // One-shot guard (autofilledDocRef) makes the wide dep list safe: only
-    // the first ready+profile+fields combination fires.
-  }, [status, isTemplate, profile, fields, docId, groupedFields, suggestionFor, refreshFields, markDirty]);
+    void fillAllFields();
+  }, [status, isTemplate, profile, fields, docId]);
 
 
   // Custom fields are global per user; fetch them once.
@@ -1369,6 +1386,25 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 <span className="text-xs text-destructive">{fieldNotice}</span>
               )}
             </div>
+            )}
+
+            {!isTemplate && fields.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void fillAllFields()}
+                  disabled={status !== "ready" || fieldBusy}
+                  className="gap-1.5 rounded-full"
+                  title="Fill every field with its stored value (company profile, custom fields, date)"
+                >
+                  <Sparkles className="size-3.5" />
+                  {fieldBusy ? "Filling…" : "Fill all"}
+                </Button>
+                {fieldNotice && (
+                  <span className="text-xs text-destructive">{fieldNotice}</span>
+                )}
+              </div>
             )}
 
             {fields.length > 0 ? (
