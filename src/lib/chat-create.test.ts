@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateCreateProposal } from "./chat-create";
+import { validateCreateProposal, parseProposal } from "./chat-create";
 
 describe("validateCreateProposal", () => {
   const base = {
@@ -39,5 +39,31 @@ describe("validateCreateProposal", () => {
     expect(
       validateCreateProposal({ ...base, fieldValues: { new_address: { value: "x".repeat(301) } } }).ok,
     ).toBe(false);
+  });
+});
+
+describe("parseProposal", () => {
+  const BLOCK = `Some intro text.
+<<<PROPOSAL
+{"templatePath":"template/r.docx","folderPath":"Contoh Jaya","docName":"D","fieldValues":{"a":{"value":"x","alias":"A"}},"unresolved":[]}
+>>>PROPOSAL`;
+
+  it("extracts the proposal JSON and strips it from the text", () => {
+    const { text, proposal } = parseProposal(BLOCK)!;
+    expect(text).toBe("Some intro text.");
+    expect(proposal).toMatchObject({ templatePath: "template/r.docx", folderPath: "Contoh Jaya" });
+  });
+
+  it("returns null when there is no proposal block", () => {
+    expect(parseProposal("just chat")).toBeNull();
+    expect(parseProposal("<<<PROPOSAL not closed")).toBeNull();
+  });
+
+  it("tolerates the marker block missing a closing marker", () => {
+    const { text, proposal } = parseProposal(`Hi
+<<<PROPOSAL
+{"templatePath":"template/r.docx","folderPath":"F","docName":"D","fieldValues":{},"unresolved":[]}`)!;
+    expect(text).toBe("Hi");
+    expect(proposal?.docName).toBe("D");
   });
 });

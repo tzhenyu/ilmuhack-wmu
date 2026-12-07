@@ -5,6 +5,8 @@ import { useChat } from "@ai-sdk/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Markdown } from "@/components/markdown";
+import { ProposalCard } from "@/components/proposal-card";
+import { parseProposal, type ProposalData } from "@/lib/chat-create";
 import { cn } from "cn";
 import { Bot, SendHorizonal, User } from "lucide-react";
 
@@ -46,6 +48,23 @@ export function ChatDemo() {
         )}
         {messages.map((message) => {
           const isUser = message.role === "user";
+          // Assistant text may end with a proposal block — render the chat
+          // text without it and the confirmation card below it.
+          let textParts: string[] = [];
+          let proposal: ProposalData | null = null;
+          if (!isUser) {
+            const joined = message.parts
+              .filter((part) => part.type === "text")
+              .map((part) => (part as { text?: string }).text ?? "")
+              .join("");
+            const split = parseProposal(joined);
+            if (split) {
+              textParts = split.text ? [split.text] : [];
+              proposal = split.proposal;
+            } else {
+              textParts = [joined];
+            }
+          }
           return (
             <div
               key={message.id}
@@ -73,20 +92,22 @@ export function ChatDemo() {
                   ? message.parts
                       .filter((part) => part.type === "text")
                       .map((part, index) => <span key={index}>{part.text}</span>)
-                  : message.parts
-                      .filter((part) => part.type === "text")
-                      .map((part, index) => (
-                        <Markdown
-                          key={index}
-                          className={cn(
-                            isUser
-                              ? "[&_a]:text-white [&_strong]:text-white"
-                              : "[&_code]:bg-foreground/10",
-                          )}
-                        >
-                          {part.text}
-                        </Markdown>
-                      ))}
+                  : textParts.map((text, index) => (
+                      <Markdown
+                        key={index}
+                        className={cn("[&_code]:bg-foreground/10")}
+                      >
+                        {text}
+                      </Markdown>
+                    ))}
+                {!isUser && proposal && (
+                  <ProposalCard
+                    proposal={proposal}
+                    onDone={(msg) => {
+                      if (msg) void sendMessage({ text: msg });
+                    }}
+                  />
+                )}
               </div>
             </div>
           );
