@@ -74,16 +74,16 @@ export const extractionSchema = z.object({
   ),
   registered_address: fact(
     z
-      .array(z.string())
+      .string()
       .describe(
-        "The REGISTERED office address (the one registered with the registrar) as an array of LINES, e.g. [\"NO. 21 TAMAN CONTOH JAYA\", \"JALAN CONTOH 5\", \"97000 BINTULU, SARAWAK.\"]. One string per printed line when the document lays it out multi-line. If the document prints it as ONE run-on line, still split it into 2-4 LOGICAL lines: building/unit, street/lot, postcode + town + state. Not the business/operating address, not an auditor's or officer's address.",
+        "The REGISTERED office address (the one registered with the registrar) as ONE verbatim string, stripped of any leading \": \" label separator. Prefer the longest row containing house/lot/unit + street/area + postcode + town + state. Not the business/operating address, not an auditor's or officer's address. The app splits it into display lines.",
       ),
   ),
   business_address: fact(
     z
-      .array(z.string())
+      .string()
       .describe(
-        "The principal/BUSINESS (operating) address as an array of LINES, same splitting rules as registered_address (per printed line, or 2-4 logical lines when the document prints one run-on line). Only when the document distinguishes it from the registered address; otherwise null.",
+        "The principal/BUSINESS (operating) address as ONE verbatim string, same rules as registered_address. Only when the document distinguishes it from the registered address; otherwise null.",
       ),
   ),
   place_of_incorporation: fact(

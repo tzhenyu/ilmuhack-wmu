@@ -456,6 +456,33 @@ async function extractForCompany(
     }
   }
 
+  // Address line splitting: extraction returns the address as one verbatim
+  // string (array fields proved unreliable on run-on PDF rows — the model
+  // collapsed them to the last fragment). Split it into 2-4 logical lines
+  // (building, street, postcode/town/state) so template _line_N tags can map
+  // 1:1. Best-effort: on any failure keep the flat string.
+  for (const key of ["registered_address", "business_address"] as const) {
+    const flat = profile[key];
+    if (typeof flat !== "string" || !flat.trim() || flat.includes("\n")) continue;
+    try {
+      const { object } = await generateObject({
+        model: ilmuModels.mini,
+        schema: z.object({
+          lines: z.array(z.string()).max(6).describe(
+            'The address split into 2-4 logical lines: [building/unit lines..., street/area line, "postcode town state"]. Verbatim wording, same address.',
+          ),
+        }),
+        prompt: `Split this Malaysian address into its logical lines:\n\n${flat}`,
+      });
+      if (object.lines.length >= 2) profile[key] = object.lines;
+    } catch (err) {
+      console.error(
+        `[extract] address line-split failed for ${company}/${key}:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   // One profile row per folder (folder = identity, not the reg. no.): find
   // the row for this folder and update it, or insert a new one. Two folders
   // holding the same company's documents intentionally get separate rows.
