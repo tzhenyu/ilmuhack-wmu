@@ -123,7 +123,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [company, setCompany] = useState<string | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   // True once the /api/company-profiles lookup has finished (or wasn't run).
-  const [profileSettled, setProfileSettled] = useState(false);
   const [showFields, setShowFields] = useState(true);
   // Toggles the YOLO-style field chrome (blue boxes + label chips) on the
   // document canvas itself, independent of the sidebar panel.
@@ -842,7 +841,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (source !== "supabase") {
       setCompany(null);
       setProfile(null);
-      setProfileSettled(true);
       return;
     }
     // docId may be the user-folder-prefixed object path ("{uid}/Co/file.docx")
@@ -854,11 +852,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (!first) {
       setCompany(null);
       setProfile(null);
-      setProfileSettled(true);
       return;
     }
     setCompany(first);
-    setProfileSettled(false);
     let cancelled = false;
     void (async () => {
       try {
@@ -871,7 +867,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       } catch {
         // Profile suggestions are optional; ignore fetch failures.
       } finally {
-        if (!cancelled) setProfileSettled(true);
       }
     })();
     return () => {
@@ -924,117 +919,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     },
     [profile, customFields],
   );
-
-  // Auto-fill: once the document is open and the profile/custom fields are
-  // known, fill every template field whose tag matches a profile key or a
-  // custom-field label with the stored value — one pass per document open.
-  const autoFilledRef = useRef(false);
-  useEffect(() => {
-    if (status !== "ready") {
-      autoFilledRef.current = false;
-      return;
-    }
-    if (autoFilledRef.current || fieldBusy) return;
-    // Templates stay blank — suggestions show as chips in the sidebar; only
-    // normal docs (e.g. copies created from a template) auto-fill.
-    if (isTemplate) return;
-    if (
-      profile === null &&
-      customFields.length === 0 &&
-      !fields.some((f) => f.profileValue)
-    )
-      return;
-    // Wait until the profile lookup has settled so we don't fill from an
-    // empty profile before /api/company-profiles responds.
-    if (!profileSettled) return;
-
-    const pending = fields
-      .map((field) => {
-        const value = suggestionFor(field.tag, field.profileValue);
-        return value && field.text.trim() !== value ? { tag: field.tag, value } : null;
-      })
-      .filter((x): x is { tag: string; value: string } => x !== null);
-    if (pending.length === 0) return;
-
-    autoFilledRef.current = true;
-    void (async () => {
-      const doc = superdocRef.current?.activeEditor?.doc;
-      if (!doc) return;
-      const filledTags = new Set<string>();
-      // Address values stored in the profile are comma-joined single-line
-      // strings. Split them on commas into address lines and fill
-      // "tag_line_1", "tag_line_2", … controls (discovery wraps each line of
-      // a multi-line block as its own numbered tag). If no _line_ siblings
-      // exist, the whole value goes to the plain tag.
-      const fillWithLineSplit = async (tag: string, value: string) => {
-        const segments = value
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        // A tag like "registered_address_block_line_3" already names one line
-        // of a block; distribute the value across its _line_N siblings so
-        // each control gets its own segment (extras are dropped, not
-        // duplicated into every line — comma-less addresses yield one segment
-        // each, which is the common case). Values with no _line_ siblings or
-        // plain tags keep the whole value.
-        const selfLine = tag.match(/_line_(\d+)$/);
-        if (selfLine) {
-          // Discovery names block lines inconsistently — line 1 may be
-          // "registered_address_block_line_1" while lines 2–4 are
-          // "registered_address_line_2" — so treat "_block" as optional when
-          // matching sibling line tags.
-          const rawBase = tag.slice(0, selfLine.index).replace(/_block$/, "");
-          const siblingTags = fields
-            .map((f) => f.tag)
-            .filter(
-              (t) =>
-                t !== tag &&
-                t.replace(/_block$/, "").startsWith(rawBase) &&
-                /_line_\d+$/.test(t),
-            );
-          if (siblingTags.length > 0) {
-            const ordered = [...siblingTags, tag].sort(
-              (a, b) =>
-                Number(a.match(/_line_(\d+)$/)![1]) -
-                Number(b.match(/_line_(\d+)$/)![1]),
-            );
-            let any = false;
-            for (const [i, lineTag] of ordered.entries()) {
-              const seg = segments[i];
-              if (!seg) break;
-              if (await fillTagControls(doc, lineTag, seg)) any = true;
-            }
-            return any;
-          }
-          return fillTagControls(doc, tag, value);
-        }
-        const lineTags = segments
-          .map((_, i) => `${tag}_line_${i + 1}`)
-          .filter((t) => fields.some((f) => f.tag === t));
-        if (segments.length > 1 && lineTags.length > 0) {
-          let any = false;
-          for (const [i, seg] of segments.entries()) {
-            const lineTag = `${tag}_line_${i + 1}`;
-            if (!lineTags.includes(lineTag)) continue;
-            if (await fillTagControls(doc, lineTag, seg)) any = true;
-          }
-          return any;
-        }
-        return fillTagControls(doc, tag, value);
-      };
-      for (const { tag, value } of pending) {
-        try {
-          if (await fillWithLineSplit(tag, value)) filledTags.add(tag);
-        } catch {
-          // Skip fields that fail; the user can still fill them manually.
-        }
-      }
-      if (filledTags.size > 0) {
-        await refreshFields();
-        markDirty();
-      }
-    })();
-  }, [status, fields, profile, profileSettled, customFields, suggestionFor, company, source]);
 
   // Custom fields are global per user; fetch them once.
   useEffect(() => {
