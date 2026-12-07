@@ -7,14 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { EditorTour } from "@/components/editor-tour";
-import {
-  Eye,
-  EyeOff,
-  FileText,
-  Pencil,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Eye, EyeOff, FileText, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 
 type SuperDocInstance = {
@@ -24,7 +17,9 @@ type SuperDocInstance = {
   activeEditor?: { doc?: Record<string, any> | null } | null;
 };
 
-type SuperDocConstructor = new (config: Record<string, unknown>) => SuperDocInstance;
+type SuperDocConstructor = new (
+  config: Record<string, unknown>,
+) => SuperDocInstance;
 
 type DocSource = "drive" | "supabase";
 
@@ -50,14 +45,19 @@ type CompanyProfile = Record<string, string | string[] | null>;
 // jsonb columns (registered_address, business_address) arrive as objects;
 // flatten them to a single-line string so template fills don't paste
 // "[object Object]".
-function profileValue(profile: CompanyProfile | null, key: string): string | null {
+function profileValue(
+  profile: CompanyProfile | null,
+  key: string,
+): string | null {
   const v = profile?.[key];
   if (v == null) return null;
   if (typeof v === "string") return v;
   // Address facts extract as arrays of printed LINES — join with newlines so
   // _line_N suggestion logic can map each line tag to its own segment.
   if (Array.isArray(v)) {
-    const lines = v.filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    const lines = v.filter(
+      (x): x is string => typeof x === "string" && x.trim() !== "",
+    );
     return lines.length ? lines.join("\n") : null;
   }
   if (typeof v === "object") {
@@ -88,18 +88,23 @@ export function isValidFieldTag(tag: string): boolean {
   return /^[a-z][a-z0-9_]*$/.test(tag);
 }
 
-
 type EditorUser = {
   id: string;
   name: string;
   email: string;
 };
 
-export default function DriveEditor({ docId, source, isTemplate = false }: EditorProps) {
+export default function DriveEditor({
+  docId,
+  source,
+  isTemplate = false,
+}: EditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const superdocRef = useRef<SuperDocInstance | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const [error, setError] = useState<string | null>(null);
   const [docName, setDocName] = useState<string>("document");
   // Inline rename: the title becomes an input; Enter/blur commits.
@@ -126,13 +131,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // Selection popup ("Make a field"): opens near a non-collapsed text
   // selection inside the editor container.
   const popupRef = useRef<HTMLDivElement | null>(null);
-  const [popup, setPopup] = useState<{ x: number; y: number; above: boolean } | null>(null);
+  const [popup, setPopup] = useState<{
+    x: number;
+    y: number;
+    above: boolean;
+  } | null>(null);
   // Edit mode: the sidebar list becomes editable — field names become inputs
   // (Enter/blur renames the control's alias), values stay the existing
   // per-field inputs, trash still unwraps. Declared early so the selection-
   // popup effect (below) can gate the "Make a field" popup on it.
   const [editFieldsMode, setEditFieldsMode] = useState(false);
-
 
   const [popupName, setPopupName] = useState("");
   const [popupError, setPopupError] = useState<string | null>(null);
@@ -209,11 +217,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     const inPopupOrPortal = (node: Node | null | undefined) =>
       Boolean(
         node &&
-          (popupRef.current?.contains(node) ||
-            // Base UI select dropdown: role="listbox" in a body portal (not
-            // Radix's data-radix-popper-content-wrapper).
-            (node instanceof Element &&
-              node.closest('[role="listbox"]'))),
+        (popupRef.current?.contains(node) ||
+          // Base UI select dropdown: role="listbox" in a body portal (not
+          // Radix's data-radix-popper-content-wrapper).
+          (node instanceof Element && node.closest('[role="listbox"]'))),
       );
     const onSelectionChange = () => {
       // "Make a field" popup only in template edit mode, not while viewing.
@@ -275,7 +282,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       if (inPopupOrPortal(node)) return;
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
       const container = containerRef.current;
-      if (!container || !container.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+      if (
+        !container ||
+        !container.contains(sel.getRangeAt(0).commonAncestorContainer)
+      )
+        return;
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       popupSelRectRef.current = rect;
       const above = window.innerHeight - e.clientY < 120;
@@ -313,7 +324,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       event.preventDefault();
       event.stopPropagation();
       const nodes = Array.from(sdt.childNodes).filter((node) => {
-        if (node instanceof HTMLElement && node.classList.contains("ts-sdt-label"))
+        if (
+          node instanceof HTMLElement &&
+          node.classList.contains("ts-sdt-label")
+        )
           return false;
         return node.textContent != null && node.textContent.trim() !== "";
       });
@@ -467,7 +481,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         alias: item.properties?.alias ?? item.properties?.tag ?? "Field",
         text: item.text ?? "",
         target: item.target,
-        profileValue: linkedValuesRef.current.get(item.properties?.tag ?? "") ?? null,
+        profileValue:
+          linkedValuesRef.current.get(item.properties?.tag ?? "") ?? null,
       })),
     );
   }, []);
@@ -480,8 +495,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // tried in order, then a case-insensitive regex as last resort.
   async function applyPlaceholderFields(
     doc: Record<string, any>,
-    suggested: { tag: string; alias: string; patterns?: string[]; placeholder?: string }[],
-  ): Promise<{ applied: number; notFound: number; lineTags: Map<string, string> }> {
+    suggested: {
+      tag: string;
+      alias: string;
+      patterns?: string[];
+      placeholder?: string;
+    }[],
+  ): Promise<{
+    applied: number;
+    notFound: number;
+    lineTags: Map<string, string>;
+  }> {
     let applied = 0;
     let notFound = 0;
     // Actual created line-control tags → the exact line text they wrap. The
@@ -515,7 +539,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         });
       }
     }
-    const overlapsExisting = (target: Record<string, any> | null | undefined) => {
+    const overlapsExisting = (
+      target: Record<string, any> | null | undefined,
+    ) => {
       const s = target?.start;
       const e = target?.end;
       // Unknown shape — assume overlap to stay safe (no duplicate pills; a
@@ -525,7 +551,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         // Same block: interval overlap on offsets. Different blocks: only
         // overlap if the match spans across the existing control's block.
         if (s.blockId === e.blockId && r.startBlockId === r.endBlockId)
-          return s.blockId === r.startBlockId && s.offset < r.endOffset && r.startOffset < e.offset;
+          return (
+            s.blockId === r.startBlockId &&
+            s.offset < r.endOffset &&
+            r.startOffset < e.offset
+          );
         // Match and control live on different block sets — treat crossing
         // spans conservatively: any shared blockId overlaps.
         const blocks = new Set([s.blockId, e.blockId]);
@@ -545,53 +575,56 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       let matches: Array<Record<string, any>> = [];
       const candidates: string[] = [];
       for (const pattern of patterns) {
-      // A multi-line block (address) can't match: Superdoc's query.match
-      // searches each paragraph's text separately, so no pattern containing
-      // \n ever matches. Each line of the block becomes its own inline
-      // content control with a NUMBERED tag (tag_line_1, tag_line_2, …) so
-      // every line is independently fillable in the sidebar.
-      if (pattern.includes("\n")) {
-        const lines = pattern
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        let lineMatches = 0;
-        for (const [lineIdx, line] of lines.entries()) {
-          try {
-            const result = await doc.query.match({
-              select: { type: "text", pattern: line, caseSensitive: true },
-              require: "any",
+        // A multi-line block (address) can't match: Superdoc's query.match
+        // searches each paragraph's text separately, so no pattern containing
+        // \n ever matches. Each line of the block becomes its own inline
+        // content control with a NUMBERED tag (tag_line_1, tag_line_2, …) so
+        // every line is independently fillable in the sidebar.
+        if (pattern.includes("\n")) {
+          const lines = pattern
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean);
+          let lineMatches = 0;
+          for (const [lineIdx, line] of lines.entries()) {
+            try {
+              const result = await doc.query.match({
+                select: { type: "text", pattern: line, caseSensitive: true },
+                require: "any",
+              });
+              matches = Array.isArray(result) ? result : (result?.items ?? []);
+            } catch {
+              matches = [];
+            }
+            const match = matches[0];
+            if (!match?.target || overlapsExisting(match.target)) continue;
+            const lineTagName =
+              lines.length > 1 ? `${field.tag}_line_${lineIdx + 1}` : field.tag;
+            await doc.create.contentControl({
+              kind: "inline",
+              controlType: "text",
+              tag: lineTagName,
+              alias:
+                lines.length > 1
+                  ? `${field.alias} (line ${lineIdx + 1})`
+                  : field.alias,
+              at: match.target,
             });
-            matches = Array.isArray(result) ? result : (result?.items ?? []);
-          } catch {
-            matches = [];
+            if (lines.length > 1) lineTags.set(lineTagName, line);
+            lineMatches += 1;
           }
-          const match = matches[0];
-          if (!match?.target || overlapsExisting(match.target)) continue;
-          const lineTagName =
-            lines.length > 1 ? `${field.tag}_line_${lineIdx + 1}` : field.tag;
-          await doc.create.contentControl({
-            kind: "inline",
-            controlType: "text",
-            tag: lineTagName,
-            alias: lines.length > 1 ? `${field.alias} (line ${lineIdx + 1})` : field.alias,
-            at: match.target,
-          });
-          if (lines.length > 1) lineTags.set(lineTagName, line);
-          lineMatches += 1;
+          if (lineMatches > 0) {
+            applied += 1;
+            // Skip the single-pattern candidates for the remaining patterns —
+            // the block was handled line-by-line.
+            break;
+          }
+          // No line matched verbatim — fall through to the single-pattern
+          // candidates below (case-insensitive retry path).
+          candidates.push(lines[0] ?? "");
+        } else {
+          candidates.push(pattern);
         }
-        if (lineMatches > 0) {
-          applied += 1;
-          // Skip the single-pattern candidates for the remaining patterns —
-          // the block was handled line-by-line.
-          break;
-        }
-        // No line matched verbatim — fall through to the single-pattern
-        // candidates below (case-insensitive retry path).
-        candidates.push(lines[0] ?? "");
-      } else {
-        candidates.push(pattern);
-      }
       }
       for (const pattern of candidates) {
         try {
@@ -670,7 +703,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       });
       const data = (await res.json().catch(() => null)) as {
         isTemplate?: boolean;
-        fields?: { tag: string; alias: string; patterns: string[]; profileValue?: string | null }[];
+        fields?: {
+          tag: string;
+          alias: string;
+          patterns: string[];
+          profileValue?: string | null;
+        }[];
         skipped?: number;
         error?: string;
       } | null;
@@ -697,7 +735,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       }
       linkedValuesRef.current = links;
 
-      const { applied, notFound, lineTags } = await applyPlaceholderFields(doc, suggested);
+      const { applied, notFound, lineTags } = await applyPlaceholderFields(
+        doc,
+        suggested,
+      );
       for (const [tag, line] of lineTags) links.set(tag, line);
       // Existing line controls (wrapped by an earlier discovery) are never
       // re-created — overlapsExisting skips them, so lineTags has no entry.
@@ -737,7 +778,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-
   // Create a field from the popup's current selection + name. All errors
   // surface inline in the popup (popupError) so they're visible even when
   // the sidebar is collapsed or the doc isn't a template.
@@ -759,7 +799,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       if (!target) {
         // Keep the popup + typed name; the selection collapsed under the
         // popup focus. The user reselects and retypes nothing.
-        setPopupError("Selection lost — highlight the text again, then Create.");
+        setPopupError(
+          "Selection lost — highlight the text again, then Create.",
+        );
         return;
       }
       const receipt = await doc.create.contentControl({
@@ -821,10 +863,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  async function handleRenameField(
-    tags: string[],
-    alias: string,
-  ) {
+  async function handleRenameField(tags: string[], alias: string) {
     const trimmed = alias.trim();
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || fieldBusy || !trimmed) return;
@@ -839,7 +878,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           ? matches
           : (matches?.items ?? []);
         for (const item of items) {
-          await doc.contentControls.patch({ target: item.target, alias: trimmed });
+          await doc.contentControls.patch({
+            target: item.target,
+            alias: trimmed,
+          });
         }
       }
       await refreshFields();
@@ -872,9 +914,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     for (const f of fields) {
       // Empty alias falls back to the tag; group key is the identity label.
       const label = (f.alias || f.tag).trim();
-      let g = byTag.get(f.tag) ?? (label ? byAlias.get(label.toLowerCase()) : undefined);
+      let g =
+        byTag.get(f.tag) ??
+        (label ? byAlias.get(label.toLowerCase()) : undefined);
       if (!g) {
-        g = { key: `${f.tag}-${groups.length}`, tags: [], alias: f.alias, text: f.text, profileValue: f.profileValue, count: 0 };
+        g = {
+          key: `${f.tag}-${groups.length}`,
+          tags: [],
+          alias: f.alias,
+          text: f.text,
+          profileValue: f.profileValue,
+          count: 0,
+        };
         groups.push(g);
         if (label) byAlias.set(label.toLowerCase(), g);
       }
@@ -906,8 +957,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       // nodeId} — extra keys or a range-style target (what list/selectByTag
       // items carry) are rejected and the replace silently no-ops. Derive the
       // inline target from the control's id, same as the field-pill popup.
-      const nodeId =
-        item.id ?? item.nodeId ?? item.target?.nodeId ?? null;
+      const nodeId = item.id ?? item.nodeId ?? item.target?.nodeId ?? null;
       const target = nodeId
         ? { kind: "inline", nodeType: "sdt", nodeId }
         : item.target;
@@ -950,7 +1000,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-
   // The company folder is the first path segment of the Supabase object path
   // (same convention the doc_contents company column uses). Load the
   // LLM-extracted company profile so field inputs can suggest its values.
@@ -966,7 +1015,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     // docId may be the user-folder-prefixed object path ("{uid}/Co/file.docx")
     // or a bare company path ("Co/file.docx"); the company folder is the
     // first segment that isn't a Supabase user-id (UUID shape).
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const UUID_RE =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const segments = decodeURIComponent(docId).split("/").filter(Boolean);
     const first = segments.find((s) => !UUID_RE.test(s)) ?? null;
     if (!first) {
@@ -1070,9 +1120,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           : "No fields have a stored value to fill.",
       );
     } catch (err) {
-      setFieldNotice(
-        err instanceof Error ? err.message : "Autofill failed.",
-      );
+      setFieldNotice(err instanceof Error ? err.message : "Autofill failed.");
     } finally {
       setFieldBusy(false);
     }
@@ -1084,12 +1132,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // is never touched. Runs once per opened document.
   const autofilledDocRef = useRef<string | null>(null);
   useEffect(() => {
-    if (status !== "ready" || isTemplate || !profile || fields.length === 0) return;
+    if (status !== "ready" || isTemplate || !profile || fields.length === 0)
+      return;
     if (autofilledDocRef.current === docId) return;
     autofilledDocRef.current = docId;
     void fillAllFields();
   }, [status, isTemplate, profile, fields, docId]);
-
 
   // Custom fields are global per user; fetch them once.
   useEffect(() => {
@@ -1120,7 +1168,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           editorUser = {
             id: data.session!.user.id,
             name:
-              (data.session!.user.user_metadata?.full_name as string | undefined) ??
+              (data.session!.user.user_metadata?.full_name as
+                string | undefined) ??
               (data.session!.user.user_metadata?.name as string | undefined) ??
               data.session!.user.email?.split("@")[0] ??
               "User",
@@ -1129,7 +1178,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           if (!cancelled) setUser(editorUser);
         }
 
-        const docApi = source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
+        const docApi =
+          source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
         // Object paths contain slashes; Next.js mangles %2F in dynamic
         // segments, so pass the path as a query param for Supabase docs.
         const docUrl =
@@ -1138,8 +1188,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             : `${docApi}/${encodeURIComponent(docId)}`;
         const res = await fetch(docUrl);
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error ?? `Failed to fetch document (${res.status})`);
+          const body = (await res.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(
+            body?.error ?? `Failed to fetch document (${res.status})`,
+          );
         }
         const name = res.headers.get("X-Doc-Name");
         if (name) {
@@ -1206,7 +1260,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       } catch (err) {
         if (!cancelled) {
           setStatus("error");
-          setError(err instanceof Error ? err.message : "Failed to open document.");
+          setError(
+            err instanceof Error ? err.message : "Failed to open document.",
+          );
         }
       }
     }
@@ -1239,7 +1295,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         exportType: ["docx"],
         triggerDownload: false,
       });
-      const docApi = source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
+      const docApi =
+        source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
       const upload = await fetch(
         source === "supabase"
           ? `${docApi}/x?path=${encodeURIComponent(docIdRef.current)}`
@@ -1254,7 +1311,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         },
       );
       if (!upload.ok) {
-        const body = (await upload.json().catch(() => null)) as { error?: string } | null;
+        const body = (await upload.json().catch(() => null)) as {
+          error?: string;
+        } | null;
         throw new Error(body?.error ?? `Upload failed (${upload.status})`);
       }
       setSavedAt(new Date().toLocaleTimeString());
@@ -1295,7 +1354,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   async function commitRename() {
     const next = renameValue.trim();
     setRenaming(false);
-    if (source !== "supabase" || !next || next === docName || renameBusy) return;
+    if (source !== "supabase" || !next || next === docName || renameBusy)
+      return;
     setRenameBusy(true);
     try {
       const res = await fetch("/api/supabase-files", {
@@ -1303,7 +1363,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "rename", id: docId, name: next }),
       });
-      const data = (await res.json().catch(() => null)) as { id?: string; error?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        id?: string;
+        error?: string;
+      } | null;
       if (!res.ok) throw new Error(data?.error ?? "Rename failed.");
       setDocName(next);
       const newId = data?.id;
@@ -1311,7 +1374,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         // Autosave's closure still targets the old path; update the ref and
         // swap the URL to the new object path so reloads keep working.
         docIdRef.current = newId;
-        window.history.replaceState(null, "", `/editor/${encodeURIComponent(newId)}?source=supabase`);
+        window.history.replaceState(
+          null,
+          "",
+          `/editor/${encodeURIComponent(newId)}?source=supabase`,
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Rename failed.");
@@ -1391,38 +1458,48 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             </div>
           </div>
         </div>
-        <Button
-          size="sm"
-          variant={dirty || saving ? "default" : "ghost"}
-          onClick={handleSave}
-          disabled={status !== "ready" || saving}
-          className="rounded-full px-4"
-        >
-          {saving ? "Saving…" : dirty ? "Save" : "Saved"}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void handleDownload()}
-          disabled={status !== "ready"}
-          className="rounded-full px-4"
-          title="Download as .docx"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" x2="12" y1="15" y2="3" />
-          </svg>
-          Download
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            size="sm"
+            variant={dirty || saving ? "default" : "ghost"}
+            onClick={handleSave}
+            disabled={status !== "ready" || saving}
+            className="rounded-full px-4"
+          >
+            {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void handleDownload()}
+            disabled={status !== "ready"}
+            className="rounded-full px-4"
+            title="Download as .docx"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" x2="12" y1="15" y2="3" />
+            </svg>
+            Download
+          </Button>
+        </div>
       </header>
 
       {/* Full-width toolbar row: SuperDoc tools */}
       <div className="flex items-center border-y bg-muted/40">
-        <div
-          ref={toolbarRef}
-          className="superdoc-toolbar min-w-0 flex-1"
-        />
+        <div ref={toolbarRef} className="superdoc-toolbar min-w-0 flex-1" />
       </div>
 
       {/* Document canvas with the template-fields sidebar on the right */}
@@ -1438,8 +1515,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           </div>
         </div>
 
-        {(
-          <aside data-tour="field-panel" className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4">
+        {
+          <aside
+            data-tour="field-panel"
+            className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4"
+          >
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 <Sparkles className="size-4" />
@@ -1455,7 +1535,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 variant={showFieldBoxes ? "ghost" : "outline"}
                 onClick={() => setShowFieldBoxes((v) => !v)}
                 data-tour="show-fields"
-                title={showFieldBoxes ? "Hide field boxes on document" : "Show field boxes on document"}
+                title={
+                  showFieldBoxes
+                    ? "Hide field boxes on document"
+                    : "Show field boxes on document"
+                }
                 className="h-7 rounded-full px-2"
               >
                 {showFieldBoxes ? (
@@ -1479,23 +1563,25 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             </div>
 
             {isTemplate && (
-            <div className="flex flex-col gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void handleDiscoverFields()}
-                data-tour="discover-fields"
-                disabled={status !== "ready" || discoverBusy}
-                className="gap-1.5 rounded-full"
-                title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
-              >
-                <Sparkles className="size-3.5" />
-                {discoverBusy ? "Discovering…" : "Discover fields"}
-              </Button>
-              {fieldNotice && (
-                <span className="text-xs text-destructive">{fieldNotice}</span>
-              )}
-            </div>
+              <div className="flex flex-col gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleDiscoverFields()}
+                  data-tour="discover-fields"
+                  disabled={status !== "ready" || discoverBusy}
+                  className="gap-1.5 rounded-full"
+                  title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
+                >
+                  <Sparkles className="size-3.5" />
+                  {discoverBusy ? "Discovering…" : "Discover fields"}
+                </Button>
+                {fieldNotice && (
+                  <span className="text-xs text-destructive">
+                    {fieldNotice}
+                  </span>
+                )}
+              </div>
             )}
 
             {!isTemplate && fields.length > 0 && (
@@ -1512,7 +1598,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                   {fieldBusy ? "Filling…" : "Fill all"}
                 </Button>
                 {fieldNotice && (
-                  <span className="text-xs text-destructive">{fieldNotice}</span>
+                  <span className="text-xs text-destructive">
+                    {fieldNotice}
+                  </span>
                 )}
               </div>
             )}
@@ -1534,17 +1622,26 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                           placeholder="field name"
                           className="h-6 w-full text-xs font-medium"
                           onBlur={(event) =>
-                            void handleRenameField(field.tags, event.target.value)
+                            void handleRenameField(
+                              field.tags,
+                              event.target.value,
+                            )
                           }
                           onKeyDown={(event) => {
                             if (event.key === "Enter") {
                               event.preventDefault();
-                              void handleRenameField(field.tags, event.currentTarget.value);
+                              void handleRenameField(
+                                field.tags,
+                                event.currentTarget.value,
+                              );
                             }
                           }}
                         />
                       ) : (
-                        <span className="truncate text-xs font-medium" title={field.tags.join(", ")}>
+                        <span
+                          className="truncate text-xs font-medium"
+                          title={field.tags.join(", ")}
+                        >
                           {field.alias || field.tags[0]}
                           {field.count > 1 && (
                             <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
@@ -1554,17 +1651,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         </span>
                       )}
                       {isTemplate && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                        title={`Delete field "${field.alias || field.tags[0]}" (keeps its text)`}
-                        disabled={status !== "ready" || fieldBusy}
-                        onClick={() => void handleDeleteField(field.tags)}
-                        {...(index === 0 ? { "data-tour": "delete-field" } : {})}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                          title={`Delete field "${field.alias || field.tags[0]}" (keeps its text)`}
+                          disabled={status !== "ready" || fieldBusy}
+                          onClick={() => void handleDeleteField(field.tags)}
+                          {...(index === 0
+                            ? { "data-tour": "delete-field" }
+                            : {})}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
                       )}
                     </div>
                     <Input
@@ -1577,12 +1676,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          void handleFillField(field.tags, event.currentTarget.value);
+                          void handleFillField(
+                            field.tags,
+                            event.currentTarget.value,
+                          );
                         }
                       }}
                     />
                     {suggestionFor(field.tags[0], field.profileValue) ? (
-                      field.text.trim() === suggestionFor(field.tags[0], field.profileValue) ? (
+                      field.text.trim() ===
+                      suggestionFor(field.tags[0], field.profileValue) ? (
                         <Badge className="self-start rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-normal text-primary border border-primary/30">
                           {suggestionFor(field.tags[0], field.profileValue)}
                         </Badge>
@@ -1595,7 +1698,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                           onClick={() =>
                             void handleFillField(
                               field.tags,
-                              suggestionFor(field.tags[0], field.profileValue) ?? "",
+                              suggestionFor(
+                                field.tags[0],
+                                field.profileValue,
+                              ) ?? "",
                             )
                           }
                         >
@@ -1616,127 +1722,131 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               </p>
             )}
           </aside>
-        )}
+        }
 
-          {pill && (
-            <div
-              ref={pillRef}
-              className="fixed z-50 flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1.5 shadow-lg"
-              style={{
-                left: Math.min(Math.max(pill.x, 110), window.innerWidth - 110),
-                top: pill.y,
-                transform: "translateX(-50%)",
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setPill(null);
-              }}
-            >
-              {pillRename ? (
-                <Input
-                  autoFocus
-                  defaultValue={pill.alias}
-                  placeholder="field name"
-                  className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void handlePillRename(event.currentTarget.value);
-                    } else if (event.key === "Escape") {
-                      setPillRename(false);
-                    }
-                  }}
-                  onBlur={(event) => void handlePillRename(event.target.value)}
-                />
-              ) : (
-                <>
-              <span
-                className="max-w-[140px] cursor-pointer truncate text-xs font-medium underline decoration-dotted underline-offset-2"
-                title="Click to rename field"
-                onClick={() => setPillRename(true)}
-              >
-                {pill.alias}
-              </span>
-              {pill.edit ? (
-                <Input
-                  autoFocus
-                  defaultValue={pill.text}
-                  placeholder="value"
-                  className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void handlePillSave(event.currentTarget.value);
-                    }
-                  }}
-                  onBlur={(event) => void handlePillSave(event.target.value)}
-                />
-              ) : (
-                <>
-                  <span className="max-w-[160px] truncate text-xs text-muted-foreground">
-                    {pill.text}
-                  </span>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
-                    title={`Delete field "${pill.alias}" (keeps its text)`}
-                    disabled={fieldBusy}
-                    onClick={() => void handlePillDelete()}
-                  >
-                    <Trash2 className="size-3" />
-                  </Button>
-                </>
-              )}
-                </>
-              )}
-            </div>
-          )}
-
-          {popup && (
-            <div
-              ref={popupRef}
-              className="fixed z-50 flex w-64 flex-col gap-1.5 rounded-xl border bg-background p-2 shadow-lg"
-              style={{ left: popup.x, top: popup.y, transform: "translateX(-50%)" }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setPopup(null);
-              }}
-            >
+        {pill && (
+          <div
+            ref={pillRef}
+            className="fixed z-50 flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1.5 shadow-lg"
+            style={{
+              left: Math.min(Math.max(pill.x, 110), window.innerWidth - 110),
+              top: pill.y,
+              transform: "translateX(-50%)",
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setPill(null);
+            }}
+          >
+            {pillRename ? (
               <Input
                 autoFocus
-                value={popupName}
-                onChange={(event) => setPopupName(event.target.value)}
-                placeholder="Field name (e.g. Tax No)"
-                className="h-7 text-xs"
+                defaultValue={pill.alias}
+                placeholder="field name"
+                className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    void handlePopupCreate();
+                    void handlePillRename(event.currentTarget.value);
+                  } else if (event.key === "Escape") {
+                    setPillRename(false);
                   }
                 }}
+                onBlur={(event) => void handlePillRename(event.target.value)}
               />
-              {popupError && (
-                <span className="text-[11px] text-destructive">{popupError}</span>
-              )}
-              <div className="flex justify-end gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs"
-                  onClick={() => setPopup(null)}
+            ) : (
+              <>
+                <span
+                  className="max-w-[140px] cursor-pointer truncate text-xs font-medium underline decoration-dotted underline-offset-2"
+                  title="Click to rename field"
+                  onClick={() => setPillRename(true)}
                 >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-7 rounded-full text-xs"
-                  disabled={!popupName.trim() || fieldBusy}
-                  onClick={() => void handlePopupCreate()}
-                >
-                  {fieldBusy ? "Creating…" : "Create field"}
-                </Button>
-              </div>
+                  {pill.alias}
+                </span>
+                {pill.edit ? (
+                  <Input
+                    autoFocus
+                    defaultValue={pill.text}
+                    placeholder="value"
+                    className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void handlePillSave(event.currentTarget.value);
+                      }
+                    }}
+                    onBlur={(event) => void handlePillSave(event.target.value)}
+                  />
+                ) : (
+                  <>
+                    <span className="max-w-[160px] truncate text-xs text-muted-foreground">
+                      {pill.text}
+                    </span>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+                      title={`Delete field "${pill.alias}" (keeps its text)`}
+                      disabled={fieldBusy}
+                      onClick={() => void handlePillDelete()}
+                    >
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {popup && (
+          <div
+            ref={popupRef}
+            className="fixed z-50 flex w-64 flex-col gap-1.5 rounded-xl border bg-background p-2 shadow-lg"
+            style={{
+              left: popup.x,
+              top: popup.y,
+              transform: "translateX(-50%)",
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setPopup(null);
+            }}
+          >
+            <Input
+              autoFocus
+              value={popupName}
+              onChange={(event) => setPopupName(event.target.value)}
+              placeholder="Field name (e.g. Tax No)"
+              className="h-7 text-xs"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void handlePopupCreate();
+                }
+              }}
+            />
+            {popupError && (
+              <span className="text-[11px] text-destructive">{popupError}</span>
+            )}
+            <div className="flex justify-end gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs"
+                onClick={() => setPopup(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 rounded-full text-xs"
+                disabled={!popupName.trim() || fieldBusy}
+                onClick={() => void handlePopupCreate()}
+              >
+                {fieldBusy ? "Creating…" : "Create field"}
+              </Button>
             </div>
-          )}
+          </div>
+        )}
       </div>
     </div>
   );
