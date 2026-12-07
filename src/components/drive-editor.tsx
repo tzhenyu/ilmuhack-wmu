@@ -282,11 +282,7 @@ export default function DriveEditor({
       if (inPopupOrPortal(node)) return;
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
       const container = containerRef.current;
-      if (
-        !container ||
-        !container.contains(sel.getRangeAt(0).commonAncestorContainer)
-      )
-        return;
+      if (!container || !container.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       popupSelRectRef.current = rect;
       const above = window.innerHeight - e.clientY < 120;

@@ -7,14 +7,14 @@ import { useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { createClient } from "@/lib/supabase/browser";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
-import { OnboardingTour, startWorkspaceTour, TourActionsContext } from "@/components/onboarding-tour";
+import { OnboardingTour, TourActionsContext } from "@/components/onboarding-tour";
 import { FilePreviewPanel } from "@/components/file-preview-panel";
 import { isPdf, warmPreviews } from "@/lib/preview-cache";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -40,10 +40,7 @@ import {
   ChevronRight,
   Menu as MenuIcon,
   RefreshCw,
-  HardDrive,
-  Monitor,
   SlidersHorizontal,
-  Settings,
   MoreHorizontal,
   FolderInput,
   Cloud,
@@ -190,8 +187,6 @@ export function WorkspaceShell() {
   const [panelWidth, setPanelWidth] = useState(32);
   const [assistantTab, setAssistantTab] = useState("info");
   const [fileFilter, setFileFilter] = useState("all");
-  const [storageOpen, setStorageOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [documentOpen, setDocumentOpen] = useState(false);
   const [documentName, setDocumentName] = useState("");
   const [renameTarget, setRenameTarget] = useState<DriveFile | null>(null);
@@ -983,6 +978,15 @@ export function WorkspaceShell() {
             <FolderPlus />
             Upload Folder
           </MenuItem>
+          <MenuItem
+            onClick={() => {
+              setMobileNavOpen(false);
+              void openDriveDialog();
+            }}
+          >
+            <Cloud />
+            Import from Google Drive
+          </MenuItem>
           <MenuSeparator />
           <MenuItem
             onClick={() => {
@@ -1102,7 +1106,7 @@ export function WorkspaceShell() {
           </nav>
         )}
         <div className="mt-auto pt-5">
-          <button type="button" data-tour="ai-panel-toggle" title="DocEx Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
+          <button type="button" data-tour="ai-panel" title="DocEx Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
             <Sparkles className="size-4 shrink-0" />
             {!sidebarCollapsed && <span><span className="block text-xs font-semibold">DocEx Assistant</span><span className="text-[10px] text-white/60">AI conversation workspace</span></span>}
           </button>
@@ -1118,14 +1122,6 @@ export function WorkspaceShell() {
       <Dialog open={!!moveTarget} onOpenChange={open => { if (!open && !moveBusy) setMoveTarget(null); }}><DialogContent><DialogHeader><DialogTitle>Move item</DialogTitle><DialogDescription>Choose a destination for {moveTarget?.name}.</DialogDescription></DialogHeader><div className="flex flex-wrap items-center gap-1"><Button variant="ghost" size="sm" disabled={moveBusy || moveLoading} onClick={() => moveTarget && loadMoveFolders([], moveTarget)}>My Documents</Button>{movePath.map((folder,i) => <Button key={folder.id} variant="ghost" size="sm" disabled={moveBusy || moveLoading} onClick={() => moveTarget && loadMoveFolders(movePath.slice(0,i+1), moveTarget)}><ChevronRight />{folder.name}</Button>)}</div><div className="max-h-60 overflow-y-auto rounded-lg border p-2">{moveLoading ? <Skeleton className="h-12"/> : moveFolders.length ? moveFolders.map(folder => <button key={folder.id} type="button" disabled={moveBusy} className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-sm hover:bg-muted" onClick={() => moveTarget && loadMoveFolders([...movePath,folder],moveTarget)}><Folder className="size-4 text-[#86396E]"/><span className="flex-1 truncate">{folder.name}</span><ChevronRight className="size-4"/></button>) : <p className="p-3 text-xs text-muted-foreground">No subfolders. You can select this location.</p>}</div><DialogFooter><Button variant="outline" disabled={moveBusy} onClick={() => setMoveTarget(null)}>Cancel</Button><Button disabled={moveBusy || moveLoading} onClick={() => moveTarget && handleMove(moveTarget,movePath[movePath.length-1] ?? null)}>{moveBusy ? "Moving…" : "Move here"}</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={documentOpen} onOpenChange={setDocumentOpen}>
         <DialogContent><DialogHeader><DialogTitle>Create document</DialogTitle><DialogDescription>Start a new Word document in this folder.</DialogDescription></DialogHeader><Input autoFocus placeholder="Document name" value={documentName} onChange={event => setDocumentName(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && documentName.trim() && !creating) void handleCreate("file",documentName); }}/><DialogFooter><Button variant="outline" onClick={() => setDocumentOpen(false)}>Cancel</Button><Button disabled={!documentName.trim() || !!creating} onClick={() => handleCreate("file",documentName)}>{creating ? "Creating…" : "Create document"}</Button></DialogFooter></DialogContent>
-      </Dialog>
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent><DialogHeader><DialogTitle>Workspace settings</DialogTitle><DialogDescription>Personalise your local workspace display.</DialogDescription></DialogHeader><div className="space-y-3"><div className="flex items-center justify-between"><span className="text-sm">File view</span><Button variant="outline" onClick={() => changeView(viewMode === "list" ? "grid" : "list")}>{viewMode === "list" ? "List" : "Grid"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Desktop navigation</span><Button variant="outline" onClick={() => changeSidebar(!sidebarCollapsed)}>{sidebarCollapsed ? "Collapsed" : "Expanded"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">AI assistant</span><Button variant="outline" onClick={() => setAiPanelOpen(open => !open)}>{aiPanelOpen ? "Visible" : "Hidden"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Introduction tour</span><Button variant="outline" onClick={() => { setSettingsOpen(false); if (TourActionsContext.current) startWorkspaceTour(TourActionsContext.current); }}>Take the tour</Button></div></div><DialogFooter><Button onClick={() => setSettingsOpen(false)}>Done</Button></DialogFooter></DialogContent>
-      </Dialog>
-      <Dialog open={storageOpen} onOpenChange={setStorageOpen}>
-        <DialogContent><DialogHeader><DialogTitle>Storage usage</DialogTitle><DialogDescription>Current folder only. A total storage quota is not available from the existing API.</DialogDescription></DialogHeader>
-          <div className="rounded-xl bg-muted p-5"><p className="text-xs text-muted-foreground">Listed files</p><p className="mt-1 text-2xl font-semibold">{formatSize((allFiles ?? []).reduce((sum, file) => sum + (Number(file.size) || 0), 0))}</p><p className="text-sm text-muted-foreground">{(allFiles ?? []).filter(file => !file.isFolder).length} documents in this folder</p></div>
-        </DialogContent>
       </Dialog>
       {/* Mobile drawer backdrop */}
       {mobileNavOpen && (
@@ -1421,8 +1417,8 @@ export function WorkspaceShell() {
             <MenuItem onClick={() => showUpload()}><Monitor /> Upload from Computer</MenuItem>
           </MenuDropdownButton>
         </div>
-        {activeSection === "documents" && !subfolder && <div className="docex-overview grid grid-cols-3 gap-2 sm:gap-3">
-          {[{ icon: Files, label: "Documents", value: (allFiles ?? []).filter(f => !f.isFolder).length }, { icon: Folder, label: "Folders", value: (allFiles ?? []).filter(f => f.isFolder).length }, { icon: HardDrive, label: "Listed storage", value: formatSize((allFiles ?? []).reduce((sum,f) => sum + (Number(f.size) || 0),0)) }].map(({icon: Icon,label,value}) => <div key={label} className="docex-stat"><Icon className="size-4 text-[#86396E]"/><p className="mt-2 truncate text-[11px] text-muted-foreground">{label}</p><p className="truncate text-lg font-semibold text-primary">{loading ? "—" : value}</p></div>)}
+        {activeSection === "documents" && !subfolder && <div className="docex-overview grid grid-cols-2 gap-2 sm:gap-3">
+          {[{ icon: Files, label: "Documents", value: (allFiles ?? []).filter(f => !f.isFolder).length }, { icon: Folder, label: "Folders", value: (allFiles ?? []).filter(f => f.isFolder).length }].map(({icon: Icon,label,value}) => <div key={label} className="docex-stat"><Icon className="size-4 text-[#86396E]"/><p className="mt-2 truncate text-[11px] text-muted-foreground">{label}</p><p className="truncate text-lg font-semibold text-primary">{loading ? "—" : value}</p></div>)}
         </div>}
         <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
           <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Search workspace</DialogTitle><DialogDescription>Find files in the current section or folder.</DialogDescription></DialogHeader>
@@ -1565,10 +1561,9 @@ export function WorkspaceShell() {
                 <p className="max-w-xs text-xs text-muted-foreground">
                   {query || fileFilter !== "all"
                     ? "Try a different search term or clear your filter."
-                    : activeSection === "shared" ? "The existing backend does not support shared workspaces." : activeSection === "trash" ? "Deleted files are permanently removed by the existing storage API." : "Use Create New to add documents, folders, or import from Google Drive."}
+                    : activeSection === "shared" ? "The existing backend does not support shared workspaces." : activeSection === "trash" ? "Deleted files are permanently removed by the existing storage API." : "Use Create New to create or upload documents and folders, or import from Google Drive."}
                 </p>
                 {(query || fileFilter !== "all") && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setFileFilter("all"); }}>Clear filters</Button>}
-                {!["shared", "trash", "starred"].includes(activeSection) && !query && <Button size="sm" className="mt-3" onClick={() => showUpload()}><Upload /> Upload documents</Button>}
               </div>
             )}
             {/* List view */}
@@ -1939,12 +1934,16 @@ function AiPanelTabs({
       onValueChange={(value) => setTab(value as string)}
       className="flex min-h-0 flex-1 flex-col gap-3 pt-1"
     >
-      <TabsList className="docex-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-3">
+      <TabsList className="docex-assistant-tabs grid w-full grid-cols-2 gap-1">
         <TabsTrigger value="info" data-tour="company-info">Company Info</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
-      {tab === "info" && <CompanyInfoPanel company={company} onExtract={onExtract} extracting={extracting} />}
-      {tab === "preview" && <FilePreviewPanel file={previewFile} />}
+      <TabsContent value="info" className="flex min-h-0 flex-col">
+        <CompanyInfoPanel company={company} onExtract={onExtract} extracting={extracting} />
+      </TabsContent>
+      <TabsContent value="preview" className="flex min-h-0 flex-col">
+        <FilePreviewPanel file={previewFile} />
+      </TabsContent>
     </Tabs>
   );
 }

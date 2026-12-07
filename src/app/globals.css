@@ -296,7 +296,7 @@
 .docex-file-row:last-child { border-bottom:0; }
 .docex-assistant { min-width:320px; max-width:640px; box-shadow:-4px 0 20px #1d356d05; }
 .docex-assistant-tabs [data-slot="tabs-trigger"] { padding:8px 5px; }
-.docex-assistant-tabs [data-selected] { background:linear-gradient(115deg,#1D356D,#52366F); color:white; }
+.docex-assistant-tabs [data-slot="tabs-trigger"][data-active] { background:linear-gradient(115deg,#1D356D,#52366F); color:white; }
 .docex-progress { height:7px; border:0; border-radius:10px; overflow:hidden; accent-color:#52366F; }
 .docex-progress::-webkit-progress-bar { background:#F0EEF4; }
 .docex-progress::-webkit-progress-value { background:linear-gradient(90deg,#1D356D,#C23E73); }
