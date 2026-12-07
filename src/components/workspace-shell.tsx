@@ -1530,8 +1530,8 @@ export function WorkspaceShell() {
                   {sortKey === key && <span aria-hidden>{sortDir === "asc" ? "↑" : "↓"}</span>}
                 </button>
               ))}
-              <span className="text-right">Actions</span>
               <span>Type</span>
+              <span className="text-right">Actions</span>
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
