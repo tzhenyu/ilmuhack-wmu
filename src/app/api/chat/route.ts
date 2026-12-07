@@ -1,4 +1,5 @@
 import { convertToModelMessages, streamText, tool, type UIMessage } from "ai";
+import { stepCountIs } from "ai";
 import { z } from "zod";
 import { ilmuModels } from "@/lib/ai/provider";
 import {
@@ -34,6 +35,9 @@ export async function POST(req: Request) {
     model: ilmuModels.mini,
     messages: modelMessages,
     system: CHAT_SYSTEM,
+    // Allow the model to chain tools across multiple steps:
+    // listFolders → listTemplates → getTemplateFields → proposal.
+    stopWhen: stepCountIs(8),
     tools: {
       listFolders: tool({
         description: "List the user's workspace folders",
