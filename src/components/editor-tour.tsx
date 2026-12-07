@@ -69,7 +69,7 @@ function startEditorTour(
         description:
           "DocEx scanned the document and labelled what it found — <b>the blue boxes on the page are the discovered fields</b>, each with its label chip. Check the right panel: every field is listed there.",
         nextBtnText: "Got it",
-        showButtons: ["previous", "close"],
+        showButtons: ["next", "previous", "close"],
         prevBtnText: "Back",
       },
     },
