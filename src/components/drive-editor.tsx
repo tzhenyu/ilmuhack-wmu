@@ -1268,6 +1268,27 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }, [docId, source, clearAutosaveTimer]);
 
+  // Export the current doc as .docx and trigger a browser download,
+  // without saving changes to storage.
+  const handleDownload = useCallback(async () => {
+    const superdoc = superdocRef.current;
+    if (!superdoc || savingRef.current) return;
+    try {
+      const blob = await superdoc.export({
+        exportType: ["docx"],
+        triggerDownload: false,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${docName}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Download failed.");
+    }
+  }, [docName]);
+
   // Rename the document via the same API the file list uses. Only Supabase
   // docs are renameable here (Drive files have their own UI); after the
   // storage object moves, save to the new id and refresh the URL.
@@ -1378,6 +1399,21 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           className="rounded-full px-4"
         >
           {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void handleDownload()}
+          disabled={status !== "ready"}
+          className="rounded-full px-4"
+          title="Download as .docx"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+          Download
         </Button>
       </header>
 
