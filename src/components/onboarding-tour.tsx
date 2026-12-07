@@ -31,9 +31,9 @@ export function startWorkspaceTour(actions: TourActions): void {
   const steps: DriveStep[] = [
     {
       popover: {
-        title: "Welcome to ILMU Workspace 👋",
+        title: "Welcome to DocEx Workspace 👋",
         description:
-          "ILMU turns your company documents into living, reusable knowledge. You'll do it yourself in 5 mini-tasks — follow each instruction and the tour moves on when you act. ✕ skips anytime.",
+          "DocEx turns your company documents into living, reusable knowledge. You'll do it yourself in 5 mini-tasks — follow each instruction and the tour moves on when you act. ✕ skips anytime.",
         nextBtnText: "Start",
       },
     },
@@ -77,7 +77,7 @@ export function startWorkspaceTour(actions: TourActions): void {
       popover: {
         title: "4 · Company info",
         description:
-          "Open a company folder and this Company Info tab shows everything ILMU has learned about it. <b>Click the “Company Info” tab to continue.</b> Later, use <b>Update</b> there to re-read the folder and pull the latest info.",
+          "Open a company folder and this Company Info tab shows everything DocEx has learned about it. <b>Click the “Company Info” tab to continue.</b> Later, use <b>Update</b> there to re-read the folder and pull the latest info.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -88,7 +88,7 @@ export function startWorkspaceTour(actions: TourActions): void {
       popover: {
         title: "5 · Create from a template",
         description:
-          "Last task: <b>click “Create New” to continue.</b> Then pick <b>New from Template</b> — ILMU fills each template field with the company's info, so the document writes itself.",
+          "Last task: <b>click “Create New” to continue.</b> Then pick <b>New from Template</b> — DocEx fills each template field with the company's info, so the document writes itself.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -97,7 +97,7 @@ export function startWorkspaceTour(actions: TourActions): void {
       popover: {
         title: "That's the loop 🎉",
         description:
-          "Templates define fields → company folders feed ILMU the facts → new documents apply them. Double-clicking resi.docx earlier opened the editor — the field tour lives there.",
+          "Templates define fields → company folders feed DocEx the facts → new documents apply them. Double-clicking resi.docx earlier opened the editor — the field tour lives there.",
       },
     },
   ];

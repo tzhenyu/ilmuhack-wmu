@@ -1,5 +1,5 @@
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
-import { ilmuModels } from "@/lib/ai/provider";
+import { docexModels } from "@/lib/ai/provider";
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   const modelMessages = await convertToModelMessages(messages);
 
   const result = streamText({
-    model: ilmuModels.mini,
+    model: docexModels.mini,
     messages: modelMessages,
   });
 

@@ -44,7 +44,7 @@ export function startEditorTour(): void {
       popover: {
         title: "Make the fields",
         description:
-          "This template defines fields other documents reuse. <b>Click “Discover fields”</b> and ILMU's AI scans the document for key/value pairs and turns them into fields.",
+          "This template defines fields other documents reuse. <b>Click “Discover fields”</b> and DocEx's AI scans the document for key/value pairs and turns them into fields.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -86,7 +86,7 @@ export function startEditorTour(): void {
       popover: {
         title: "Templates done ✅",
         description:
-          "You can create, discover, edit, and delete fields. Next: open a company folder in the workspace and hit <b>Update</b>, then create a document from this template and watch ILMU apply the fields.",
+          "You can create, discover, edit, and delete fields. Next: open a company folder in the workspace and hit <b>Update</b>, then create a document from this template and watch DocEx apply the fields.",
       },
     },
   ];

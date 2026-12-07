@@ -21,7 +21,7 @@ async function AuthenticatedHome() {
       <header
         className="flex h-14 shrink-0 items-center justify-between border-b bg-card px-4 sm:px-6"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> ILMU <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
+        <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> DocEx <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
         <div className="flex items-center gap-3">
           <span
             className="flex size-7 items-center justify-center rounded-full bg-[#52366F] text-xs font-medium text-white ring-2 ring-[#52366F]/15"
@@ -57,7 +57,7 @@ export default function Home() {
           <header
             className="flex h-14 shrink-0 items-center justify-between border-b bg-card px-4 sm:px-6"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> ILMU <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
+            <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-primary"><span className="size-2 rounded-full bg-[#C23E73]" /> DocEx <span className="hidden font-normal text-muted-foreground sm:inline">/ Workspace</span></span>
           </header>
         }
       >

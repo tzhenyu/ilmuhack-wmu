@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Ilmu Files",
-  description: "Ilmu Files",
+  title: "DocEx",
+  description: "DocEx",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -4,14 +4,14 @@ export function isGuest(email: string | undefined): boolean {
   return email === GUEST_EMAIL;
 }
 
-// Per-tour done flags: `ilmu.tourDone.workspace` / `ilmu.tourDone.editor`.
+// Per-tour done flags: `docex.tourDone.workspace` / `docex.tourDone.editor`.
 export function shouldAutoStartTour(
   email: string | undefined,
   tour: "workspace" | "editor",
 ): boolean {
   if (!isGuest(email)) return false;
   try {
-    return localStorage.getItem(`ilmu.tourDone.${tour}`) !== "1";
+    return localStorage.getItem(`docex.tourDone.${tour}`) !== "1";
   } catch {
     return false;
   }
@@ -19,6 +19,6 @@ export function shouldAutoStartTour(
 
 export function markTourDone(tour: "workspace" | "editor"): void {
   try {
-    localStorage.setItem(`ilmu.tourDone.${tour}`, "1");
+    localStorage.setItem(`docex.tourDone.${tour}`, "1");
   } catch {}
 }
