@@ -461,11 +461,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     const items: Array<Record<string, any>> = Array.isArray(result)
       ? result
       : (result?.items ?? []);
-    // TEMP probe: what does superdoc think each control holds?
-    console.log(
-      "[pill-sync]",
-      items.map((i) => ({ tag: i.properties?.tag, text: (i.text ?? "").slice(0, 60) })),
-    );
     setFields(
       items.map((item) => ({
         tag: item.properties?.tag ?? "",
@@ -1086,46 +1081,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // One-pass autofill on document open: a copy created from a template gets
   // every field that has a stored value (profile link, profile key, custom
   // field, date/address fallback) filled automatically. The template itself
-  // is never touched. Runs once per opened document. A chat-created document
-  // carries proposed values in sessionStorage (`chat-fill:<path>`), which
-  // fill first and take priority over the profile autofill.
+  // is never touched. Runs once per opened document.
   const autofilledDocRef = useRef<string | null>(null);
   useEffect(() => {
     if (status !== "ready" || isTemplate || !profile || fields.length === 0) return;
     if (autofilledDocRef.current === docId) return;
     autofilledDocRef.current = docId;
-    let proposed: Record<string, { value: string }> | null = null;
-    try {
-      const raw = sessionStorage.getItem(`chat-fill:${docId}`);
-      if (raw) {
-        proposed = JSON.parse(raw);
-        sessionStorage.removeItem(`chat-fill:${docId}`);
-      }
-    } catch {
-      proposed = null;
-    }
-    if (proposed && Object.keys(proposed).length > 0) {
-      void (async () => {
-        const doc = superdocRef.current?.activeEditor?.doc;
-        if (!doc) return;
-        setFieldBusy(true);
-        try {
-          for (const [tag, fv] of Object.entries(proposed)) {
-            if (fv?.value?.trim()) await fillTagControls(doc, tag, fv.value);
-          }
-          // Superdoc applies replaceContent asynchronously; refresh too
-          // early and the sidebar pills read the pre-fill text.
-          await new Promise((r) => setTimeout(r, 300));
-          await refreshFields();
-          markDirty();
-        } catch {
-          setFieldNotice("Could not apply the proposed values.");
-        } finally {
-          setFieldBusy(false);
-        }
-      })();
-      return;
-    }
     void fillAllFields();
   }, [status, isTemplate, profile, fields, docId]);
 
