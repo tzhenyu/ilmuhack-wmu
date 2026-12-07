@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
+import { OnboardingTour } from "@/components/onboarding-tour";
 import { FilePreviewPanel } from "@/components/file-preview-panel";
 import { NotificationBell } from "@/components/notification-bell";
 import { isPdf, warmPreviews } from "@/lib/preview-cache";
@@ -902,6 +903,7 @@ export function WorkspaceShell() {
 
   return (
     <div className="ilmu-workspace flex min-h-0 flex-1 overflow-hidden">
+      <OnboardingTour />
       {/* ============ Sidebar ============ */}
       <aside
         className={cn(
@@ -941,6 +943,7 @@ export function WorkspaceShell() {
         )}
         {/* Create New dropdown */}
         <MenuDropdownButton
+          data-tour="new-folder"
           label={
             <>
               <Plus />
@@ -1406,7 +1409,7 @@ export function WorkspaceShell() {
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="ilmu-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
-          <MenuDropdownButton label={<><Upload /> Upload &amp; Import</>} contentAlign="end" contentClassName="w-56" className="ilmu-primary">
+          <MenuDropdownButton label={<><Upload /> Upload &amp; Import</>} contentAlign="end" contentClassName="w-56" className="ilmu-primary" data-tour="upload">
             <MenuItem onClick={openDriveDialog}><Cloud /> Import from Google Drive</MenuItem>
             <MenuItem onClick={() => showUpload()}><Monitor /> Upload from Computer</MenuItem>
           </MenuDropdownButton>
@@ -1699,6 +1702,7 @@ function FileRow({
 }) {
   return (
     <div
+      data-tour="file-item"
       className={cn(
         "ilmu-file-row group grid ilmu-file-columns items-center border-b px-4 py-3 text-sm transition-colors",
         dropTarget
@@ -1918,9 +1922,9 @@ function AiPanelTabs({
       className="flex min-h-0 flex-1 flex-col gap-3 pt-1"
     >
       <TabsList className="ilmu-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-4">
-        <TabsTrigger value="info">Company Info</TabsTrigger>
+        <TabsTrigger value="info" data-tour="company-info">Company Info</TabsTrigger>
         <TabsTrigger value="changes">Changes</TabsTrigger>
-        <TabsTrigger value="chat">Chat</TabsTrigger>
+        <TabsTrigger value="chat" data-tour="chat">Chat</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
       {tab === "info" && <CompanyInfoPanel company={company} onExtract={onExtract} extracting={extracting} />}
