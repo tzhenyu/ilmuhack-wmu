@@ -1,14 +1,74 @@
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, streamText, tool, type UIMessage } from "ai";
+import { z } from "zod";
 import { ilmuModels } from "@/lib/ai/provider";
+import {
+  listWorkspaceFolders,
+  listWorkspaceTemplates,
+  templateFields,
+} from "@/lib/chat-tools";
+
+const CHAT_SYSTEM = `You are the workspace assistant. You can search the user's workspace
+folders and document templates with the provided tools.
+
+When the user asks you to create a document from a template:
+1. listFolders to find the target folder (match by name).
+2. listTemplates to pick the template (match by name).
+3. getTemplateFields to see what the template asks for.
+4. Map the user's stated values onto field tags. Where a field's profileValue
+   matches what the user references (e.g. "current address" = the stored
+   profile value), use that profileValue. Values the user did not state and
+   that have no profileValue go in "unresolved".
+5. Output exactly one proposal with:
+   { templatePath, folderPath, docName, fieldValues, unresolved }
+   where fieldValues maps field tag -> { value, alias } and unresolved is the
+   list of tags left blank. The user confirms before anything is created —
+   NEVER claim you have created a document, and never say it exists.`;
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
+  const origin = new URL(req.url).origin;
 
   const modelMessages = await convertToModelMessages(messages);
 
   const result = streamText({
     model: ilmuModels.mini,
     messages: modelMessages,
+    system: CHAT_SYSTEM,
+    tools: {
+      listFolders: tool({
+        description: "List the user's workspace folders",
+        inputSchema: z.object({}),
+        execute: async () => {
+          try {
+            return { folders: await listWorkspaceFolders() };
+          } catch (err) {
+            return { error: err instanceof Error ? err.message : "Could not list folders." };
+          }
+        },
+      }),
+      listTemplates: tool({
+        description: "List the user's document templates",
+        inputSchema: z.object({}),
+        execute: async () => {
+          try {
+            return { templates: await listWorkspaceTemplates() };
+          } catch (err) {
+            return { error: err instanceof Error ? err.message : "Could not list templates." };
+          }
+        },
+      }),
+      getTemplateFields: tool({
+        description: "List the fillable fields of a template (templatePath from listTemplates)",
+        inputSchema: z.object({ templatePath: z.string().min(1) }),
+        execute: async ({ templatePath }) => {
+          try {
+            return { fields: await templateFields(origin, templatePath) };
+          } catch (err) {
+            return { error: err instanceof Error ? err.message : "Could not read template fields." };
+          }
+        },
+      }),
+    },
   });
 
   return result.toUIMessageStreamResponse();
