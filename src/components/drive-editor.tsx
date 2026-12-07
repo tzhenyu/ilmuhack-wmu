@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -100,6 +101,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [docName, setDocName] = useState<string>("document");
+  // Inline rename: the title becomes an input; Enter/blur commits.
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const router = useRouter();
   const [user, setUser] = useState<EditorUser | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -1176,6 +1182,10 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     };
   }, [docId, source, markDirty, refreshFields]);
 
+  // The object path can change mid-session (inline rename); saves target the
+  // ref so autosave keeps writing to the renamed file.
+  const docIdRef = useRef(docId);
+  docIdRef.current = source === "supabase" ? docIdRef.current : docId;
   const handleSave = useCallback(async () => {
     const superdoc = superdocRef.current;
     if (!superdoc || savingRef.current) return;
@@ -1190,7 +1200,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const docApi = source === "supabase" ? "/api/supabase-files" : "/api/drive/files";
       const upload = await fetch(
         source === "supabase"
-          ? `${docApi}/x?path=${encodeURIComponent(docId)}`
+          ? `${docApi}/x?path=${encodeURIComponent(docIdRef.current)}`
           : `${docApi}/${encodeURIComponent(docId)}`,
         {
           method: "PUT",
@@ -1216,6 +1226,37 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }, [docId, source, clearAutosaveTimer]);
 
+  // Rename the document via the same API the file list uses. Only Supabase
+  // docs are renameable here (Drive files have their own UI); after the
+  // storage object moves, save to the new id and refresh the URL.
+  async function commitRename() {
+    const next = renameValue.trim();
+    setRenaming(false);
+    if (source !== "supabase" || !next || next === docName || renameBusy) return;
+    setRenameBusy(true);
+    try {
+      const res = await fetch("/api/supabase-files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rename", id: docId, name: next }),
+      });
+      const data = (await res.json().catch(() => null)) as { id?: string; error?: string } | null;
+      if (!res.ok) throw new Error(data?.error ?? "Rename failed.");
+      setDocName(next);
+      const newId = data?.id;
+      if (newId && newId !== docId) {
+        // Autosave's closure still targets the old path; update the ref and
+        // swap the URL to the new object path so reloads keep working.
+        docIdRef.current = newId;
+        window.history.replaceState(null, "", `/editor/${encodeURIComponent(newId)}?source=supabase`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Rename failed.");
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
   // Keep the refs autosave/flush use pointing at the latest save closure.
   useEffect(() => {
     saveFnRef.current = handleSave;
@@ -1234,9 +1275,34 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             <FileText className="size-5 text-primary" />
           </Link>
           <div className="min-w-0">
-            <span className="block truncate text-base font-semibold leading-5 text-foreground">
-              {docName}
-            </span>
+            {renaming ? (
+              <input
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onBlur={() => void commitRename()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void commitRename();
+                  if (e.key === "Escape") setRenaming(false);
+                }}
+                disabled={renameBusy}
+                className="w-64 rounded border bg-background px-1 text-base font-semibold leading-5 outline-none focus:ring-1 focus:ring-ring"
+              />
+            ) : (
+              <span
+                role="button"
+                tabIndex={0}
+                title={source === "supabase" ? "Click to rename" : undefined}
+                className="block w-fit cursor-text truncate rounded px-1 text-base font-semibold leading-5 text-foreground hover:bg-muted"
+                onClick={() => {
+                  if (source !== "supabase" || renameBusy) return;
+                  setRenameValue(docName);
+                  setRenaming(true);
+                }}
+              >
+                {docName}
+              </span>
+            )}
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {saving ? (
                 <span>Saving…</span>
