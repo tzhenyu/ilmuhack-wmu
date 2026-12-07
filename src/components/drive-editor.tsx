@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -818,7 +818,15 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      await doc.contentControls.patch({ target: field.target, alias: trimmed });
+      // The card groups every occurrence of the tag — rename them all so the
+      // group doesn't split into differently-aliased duplicates.
+      const matches = await doc.contentControls.selectByTag({ tag: field.tag });
+      const items: Array<Record<string, any>> = Array.isArray(matches)
+        ? matches
+        : (matches?.items ?? []);
+      for (const item of items) {
+        await doc.contentControls.patch({ target: item.target, alias: trimmed });
+      }
       await refreshFields();
       markDirty();
     } catch (err) {
@@ -829,6 +837,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       setFieldBusy(false);
     }
   }
+
+  // Group occurrences by tag: one sidebar card per field name, with a count
+  // when the same field appears more than once in the document. Fill/delete
+  // already operate on every control of a tag, so the card is the field.
+  const groupedFields = useMemo(() => {
+    const byTag = new Map<string, TemplateField & { count: number }>();
+    for (const f of fields) {
+      const g = byTag.get(f.tag);
+      if (g) g.count += 1;
+      else byTag.set(f.tag, { ...f, count: 1 });
+    }
+    return [...byTag.values()];
+  }, [fields]);
 
   // Fill every control with the given tag from one sidebar value. Multi-line
   // blocks are wrapped as numbered tags (tag_line_1, …), so this fills all
@@ -1294,7 +1315,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
             {fields.length > 0 ? (
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                {fields.map((field, index) => (
+                {groupedFields.map((field, index) => (
                   <div
                     key={`${field.tag}-${index}`}
                     className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
@@ -1316,8 +1337,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                           }}
                         />
                       ) : (
-                        <span className="truncate text-xs font-medium" title={field.alias}>
+                        <span className="truncate text-xs font-medium" title={field.tag}>
                           {field.tag}
+                          {field.count > 1 && (
+                            <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                              ×{field.count}
+                            </span>
+                          )}
                         </span>
                       )}
                       {isTemplate && (
