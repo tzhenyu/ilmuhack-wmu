@@ -1024,17 +1024,17 @@ export function WorkspaceShell() {
         {!sidebarCollapsed && (
           <>
             <span className="mt-3 px-2 text-[10px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
-              Workspace
+              Organisation
             </span>
             <nav className="flex flex-col gap-0.5">
-              {WORKSPACE_SECTIONS.map((section) => {
+              {ORG_SECTIONS.map((section) => {
                 const active = activeSection === section.key;
                 return (
                   <button
                     key={section.key}
                     type="button"
                     title={section.hint}
-                    data-tour={section.key === "documents" ? "documents-nav" : undefined}
+                    data-tour={section.key === "templates" ? "templates-nav" : section.key === "folders" ? "folders-nav" : undefined}
                     onClick={() => {
                       setActiveSection(section.key);
                       setSubfolder(null);
@@ -1055,17 +1055,17 @@ export function WorkspaceShell() {
               })}
             </nav>
             <span className="mt-3 px-2 text-[10px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
-              Organisation
+              Workspace
             </span>
             <nav className="flex flex-col gap-0.5">
-              {ORG_SECTIONS.map((section) => {
+              {WORKSPACE_SECTIONS.map((section) => {
                 const active = activeSection === section.key;
                 return (
                   <button
                     key={section.key}
                     type="button"
                     title={section.hint}
-                    data-tour={section.key === "templates" ? "templates-nav" : section.key === "folders" ? "folders-nav" : undefined}
+                    data-tour={section.key === "documents" ? "documents-nav" : undefined}
                     onClick={() => {
                       setActiveSection(section.key);
                       setSubfolder(null);
