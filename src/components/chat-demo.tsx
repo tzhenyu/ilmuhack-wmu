@@ -49,9 +49,11 @@ export function ChatDemo() {
         {messages.map((message) => {
           const isUser = message.role === "user";
           // Assistant text may end with a proposal block — render the chat
-          // text without it and the confirmation card below it.
+          // text without it and the confirmation card below it. Tool calls
+          // render as small step lines so the chain is visible.
           let textParts: string[] = [];
           let proposal: ProposalData | null = null;
+          const toolSteps: { name: string; state: "running" | "done" }[] = [];
           if (!isUser) {
             const joined = message.parts
               .filter((part) => part.type === "text")
@@ -62,7 +64,16 @@ export function ChatDemo() {
               textParts = split.text ? [split.text] : [];
               proposal = split.proposal;
             } else {
-              textParts = [joined];
+              textParts = joined ? [joined] : [];
+            }
+            for (const part of message.parts) {
+              if (part.type === "tool-listFolders" || part.type === "tool-listTemplates" || part.type === "tool-getTemplateFields") {
+                const p = part as { state?: string };
+                toolSteps.push({
+                  name: part.type.replace("tool-", ""),
+                  state: p.state === "output-available" ? "done" : "running",
+                });
+              }
             }
           }
           return (
@@ -88,6 +99,20 @@ export function ChatDemo() {
                     : "rounded-tl-sm bg-muted text-foreground",
                 )}
               >
+                {toolSteps.length > 0 && (
+                  <div className="mb-2 space-y-1">
+                    {toolSteps.map((step, index) => (
+                      <div key={index} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{step.state === "done" ? "✓" : "◌"}</span>
+                        <span>
+                          {step.name === "listFolders" && "Looking through your folders…"}
+                          {step.name === "listTemplates" && "Checking your templates…"}
+                          {step.name === "getTemplateFields" && "Reading the template fields…"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {isUser
                   ? message.parts
                       .filter((part) => part.type === "text")
