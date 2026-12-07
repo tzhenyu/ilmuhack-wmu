@@ -45,15 +45,36 @@ function startEditorTour(
   if (leg === "editor1" && !isTemplate) return;
 
   const templateSteps: DriveStep[] = [
+    // After the click, discovery runs for a few seconds. When the document
+    // viewer shows the blue AI-labelled boxes, call moveNext(); wait until
+    // then instead of advancing on click.
     {
       element: '[data-tour="discover-fields"]',
-      advanceOn: "click",
       popover: {
         title: "3 · Discover the fields",
         // Narrow 320px panel: default placement covers the button.
         side: "left",
         description:
           "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
+      },
+      onNextClick: () => {
+        // Guard: only advance once discovery has actually rendered fields.
+        if (!document.querySelector('[data-tour="show-fields"]')) return;
+        activeDriver?.moveNext();
+      },
+    },
+    {
+      // Document viewer, populated with the AI-discovered fields.
+      element: '[data-tour="doc-container"]',
+      waitForElement: 20000,
+      skipMissingElement: true,
+      popover: {
+        title: "Fields labelled by AI",
+        description:
+          "DocEx scanned the document and labelled what it found — <b>the blue boxes on the page are the discovered fields</b>, each with its label chip. Check the right panel: every field is listed there.",
+        nextBtnText: "Got it",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },

@@ -1512,6 +1512,7 @@ export default function DriveEditor({
           <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col px-4 py-6">
             <div
               ref={containerRef}
+              data-tour="doc-container"
               className="superdoc-container min-h-0 flex-1 [&_.superdoc-document]:!bg-transparent"
             />
           </div>
