@@ -773,28 +773,28 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  // Remove a field: unwrap the content control so the text stays in the doc.
-  async function handleDeleteField(tag: string) {
+  // Remove a field: unwrap the content controls so the text stays in the doc.
+  // Accepts multiple tags (a grouped field's suffixed duplicates).
+  async function handleDeleteField(tags: string | string[]) {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || fieldBusy) return;
+    const tagList = Array.isArray(tags) ? tags : [tags];
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      const matches = await doc.contentControls.selectByTag({ tag });
-      const items: Array<Record<string, any>> = Array.isArray(matches)
-        ? matches
-        : (matches?.items ?? []);
-      if (items.length === 0) {
-        setFieldNotice(`No field found for "${tag}".`);
-        return;
-      }
-      for (const item of items) {
-        const receipt = await doc.contentControls.unwrap({
-          target: item.target,
-        });
-        if (receipt && receipt.success === false) {
-          setFieldNotice(`Could not delete "${tag}".`);
-          return;
+      for (const tag of tagList) {
+        const matches = await doc.contentControls.selectByTag({ tag });
+        const items: Array<Record<string, any>> = Array.isArray(matches)
+          ? matches
+          : (matches?.items ?? []);
+        for (const item of items) {
+          const receipt = await doc.contentControls.unwrap({
+            target: item.target,
+          });
+          if (receipt && receipt.success === false) {
+            setFieldNotice(`Could not delete "${tag}".`);
+            return;
+          }
         }
       }
       await refreshFields();
@@ -809,23 +809,25 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   }
 
   async function handleRenameField(
-    field: TemplateField,
+    tags: string[],
     alias: string,
   ) {
     const trimmed = alias.trim();
     const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || fieldBusy || !trimmed || trimmed === field.alias) return;
+    if (!doc || fieldBusy || !trimmed) return;
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      // The card groups every occurrence of the tag — rename them all so the
-      // group doesn't split into differently-aliased duplicates.
-      const matches = await doc.contentControls.selectByTag({ tag: field.tag });
-      const items: Array<Record<string, any>> = Array.isArray(matches)
-        ? matches
-        : (matches?.items ?? []);
-      for (const item of items) {
-        await doc.contentControls.patch({ target: item.target, alias: trimmed });
+      // Rename every occurrence of every tag in the group so the group
+      // doesn't split into differently-aliased duplicates.
+      for (const tag of tags) {
+        const matches = await doc.contentControls.selectByTag({ tag });
+        const items: Array<Record<string, any>> = Array.isArray(matches)
+          ? matches
+          : (matches?.items ?? []);
+        for (const item of items) {
+          await doc.contentControls.patch({ target: item.target, alias: trimmed });
+        }
       }
       await refreshFields();
       markDirty();
@@ -838,17 +840,38 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  // Group occurrences by tag: one sidebar card per field name, with a count
-  // when the same field appears more than once in the document. Fill/delete
-  // already operate on every control of a tag, so the card is the field.
+  // Group occurrences by field identity: one sidebar card per field, with a
+  // count when it appears more than once. Occurrences of the SAME tag group
+  // directly; suffixed duplicates from older sessions (name / name_2 with the
+  // same alias) also collapse, keyed by alias, and fill/delete target every
+  // member tag of the group.
   const groupedFields = useMemo(() => {
-    const byTag = new Map<string, TemplateField & { count: number }>();
+    const groups: Array<{
+      key: string;
+      tags: string[];
+      alias: string;
+      text: string;
+      profileValue: string | null;
+      count: number;
+    }> = [];
+    const byTag = new Map<string, (typeof groups)[number]>();
+    const byAlias = new Map<string, (typeof groups)[number]>();
     for (const f of fields) {
-      const g = byTag.get(f.tag);
-      if (g) g.count += 1;
-      else byTag.set(f.tag, { ...f, count: 1 });
+      // Empty alias falls back to the tag; group key is the identity label.
+      const label = (f.alias || f.tag).trim();
+      let g = byTag.get(f.tag) ?? (label ? byAlias.get(label.toLowerCase()) : undefined);
+      if (!g) {
+        g = { key: `${f.tag}-${groups.length}`, tags: [], alias: f.alias, text: f.text, profileValue: f.profileValue, count: 0 };
+        groups.push(g);
+        if (label) byAlias.set(label.toLowerCase(), g);
+      }
+      if (!byTag.has(f.tag)) {
+        byTag.set(f.tag, g);
+        g.tags.push(f.tag);
+      }
+      g.count += 1;
     }
-    return [...byTag.values()];
+    return groups;
   }, [fields]);
 
   // Fill every control with the given tag from one sidebar value. Multi-line
@@ -877,16 +900,21 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     return ok;
   }
 
-  // Fill one field's content from the form (works even when locked).
-  async function handleFillField(tag: string, value: string) {
+  // Fill one field's content from the form (works even when locked). Accepts
+  // multiple tags (a grouped field's suffixed duplicates) and fills them all.
+  async function handleFillField(tags: string | string[], value: string) {
     const doc = superdocRef.current?.activeEditor?.doc;
     if (!doc || fieldBusy) return;
+    const tagList = Array.isArray(tags) ? tags : [tags];
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      const ok = await fillTagControls(doc, tag, value);
+      let ok = true;
+      for (const tag of tagList) {
+        if (!(await fillTagControls(doc, tag, value))) ok = false;
+      }
       if (!ok) {
-        setFieldNotice(`Could not fill "${tag}".`);
+        setFieldNotice(`Could not fill "${tagList[0]}".`);
         return;
       }
       await refreshFields();
@@ -1317,7 +1345,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                 {groupedFields.map((field, index) => (
                   <div
-                    key={`${field.tag}-${index}`}
+                    key={`${field.key}`}
                     className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
                   >
                     <div className="flex items-center gap-1.5">
@@ -1327,18 +1355,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                           placeholder="field name"
                           className="h-6 w-full text-xs font-medium"
                           onBlur={(event) =>
-                            void handleRenameField(field, event.target.value)
+                            void handleRenameField(field.tags, event.target.value)
                           }
                           onKeyDown={(event) => {
                             if (event.key === "Enter") {
                               event.preventDefault();
-                              void handleRenameField(field, event.currentTarget.value);
+                              void handleRenameField(field.tags, event.currentTarget.value);
                             }
                           }}
                         />
                       ) : (
-                        <span className="truncate text-xs font-medium" title={field.tag}>
-                          {field.tag}
+                        <span className="truncate text-xs font-medium" title={field.tags.join(", ")}>
+                          {field.alias || field.tags[0]}
                           {field.count > 1 && (
                             <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
                               ×{field.count}
@@ -1351,9 +1379,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         size="icon"
                         variant="ghost"
                         className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                        title={`Delete field "${field.tag}" (keeps its text)`}
+                        title={`Delete field "${field.alias || field.tags[0]}" (keeps its text)`}
                         disabled={status !== "ready" || fieldBusy}
-                        onClick={() => void handleDeleteField(field.tag)}
+                        onClick={() => void handleDeleteField(field.tags)}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -1364,19 +1392,19 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                       placeholder="value"
                       className="h-6 w-full rounded-full border-none bg-muted/60 text-xs focus-visible:ring-1"
                       onBlur={(event) =>
-                        void handleFillField(field.tag, event.target.value)
+                        void handleFillField(field.tags, event.target.value)
                       }
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          void handleFillField(field.tag, event.currentTarget.value);
+                          void handleFillField(field.tags, event.currentTarget.value);
                         }
                       }}
                     />
-                    {suggestionFor(field.tag, field.profileValue) ? (
-                      field.text.trim() === suggestionFor(field.tag, field.profileValue) ? (
+                    {suggestionFor(field.tags[0], field.profileValue) ? (
+                      field.text.trim() === suggestionFor(field.tags[0], field.profileValue) ? (
                         <Badge className="self-start rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-normal text-primary border border-primary/30">
-                          {suggestionFor(field.tag, field.profileValue)}
+                          {suggestionFor(field.tags[0], field.profileValue)}
                         </Badge>
                       ) : (
                         <button
@@ -1386,14 +1414,14 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                           disabled={status !== "ready" || fieldBusy}
                           onClick={() =>
                             void handleFillField(
-                              field.tag,
-                              suggestionFor(field.tag, field.profileValue) ?? "",
+                              field.tags,
+                              suggestionFor(field.tags[0], field.profileValue) ?? "",
                             )
                           }
                         >
                           <Sparkles className="size-3 shrink-0" />
                           <span className="truncate">
-                            {suggestionFor(field.tag, field.profileValue)}
+                            {suggestionFor(field.tags[0], field.profileValue)}
                           </span>
                         </button>
                       )
