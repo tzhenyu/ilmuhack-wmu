@@ -448,9 +448,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   async function applyPlaceholderFields(
     doc: Record<string, any>,
     suggested: { tag: string; alias: string; patterns?: string[]; placeholder?: string }[],
-  ) {
+  ): Promise<{ applied: number; notFound: number; lineTags: Map<string, string> }> {
     let applied = 0;
     let notFound = 0;
+    // Actual created line-control tags → the exact line text they wrap. The
+    // caller turns this into per-tag suggestions so each line chip offers the
+    // document's own line regardless of how the block was named.
+    const lineTags = new Map<string, string>();
     // Ranges already inside ANY content control. Re-running discovery on the
     // same document must not stack new pills over existing ones (or nest
     // controls), so every match is checked against these before wrapping.
@@ -531,13 +535,16 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           }
           const match = matches[0];
           if (!match?.target || overlapsExisting(match.target)) continue;
+          const lineTagName =
+            lines.length > 1 ? `${field.tag}_line_${lineIdx + 1}` : field.tag;
           await doc.create.contentControl({
             kind: "inline",
             controlType: "text",
-            tag: lines.length > 1 ? `${field.tag}_line_${lineIdx + 1}` : field.tag,
+            tag: lineTagName,
             alias: lines.length > 1 ? `${field.alias} (line ${lineIdx + 1})` : field.alias,
             at: match.target,
           });
+          if (lines.length > 1) lineTags.set(lineTagName, line);
           lineMatches += 1;
         }
         if (lineMatches > 0) {
@@ -603,7 +610,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       }
       applied += 1;
     }
-    return { applied, notFound };
+    return { applied, notFound, lineTags };
   }
 
   // Schema-driven detection (company-agnostic): the server reads the
@@ -647,22 +654,18 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       // Remember discovery-time profile links so the sidebar chips can
       // suggest these values even when their tags don't match a profile key.
       // Cleared on each discovery run so stale links don't survive a
-      // re-discovery. A multi-line block (address) is split into numbered
-      // line controls — record each line verbatim under its `${tag}_line_N`
-      // key so line chips suggest the document's own line, not a comma-split
-      // guess (profile addresses are often stored comma-less).
+      // re-discovery. Line controls record the EXACT document line they wrap
+      // (from applyPlaceholderFields — the created tag names are authoritative,
+      // including any discovery naming quirks), so each line chip suggests its
+      // own line instead of a comma-split guess.
       const links = new Map<string, string>();
       for (const f of suggested) {
         if (f.profileValue) links.set(f.tag, f.profileValue);
-        const block = f.patterns?.find((p) => p.includes("\n"));
-        if (block) {
-          const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
-          lines.forEach((line, i) => links.set(`${f.tag}_line_${i + 1}`, line));
-        }
       }
       linkedValuesRef.current = links;
 
-      const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
+      const { applied, notFound, lineTags } = await applyPlaceholderFields(doc, suggested);
+      for (const [tag, line] of lineTags) links.set(tag, line);
       await refreshFields();
       markDirty();
       const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
