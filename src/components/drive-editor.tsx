@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
   ChevronDown,
@@ -74,23 +73,6 @@ type CustomField = {
   value: string | null;
 };
 
-// Profile fields offered as template fields, in display order.
-const PROFILE_KEYS = [
-  "company_name",
-  "former_name",
-  "name_change_date",
-  "new_company_reg_no",
-  "old_company_reg_no",
-  "incorporation_date",
-  "company_type",
-  "status",
-  "registered_address",
-  "business_address",
-  "place_of_incorporation",
-  "issued_capital_cash",
-  "issued_capital_non_cash",
-] as const;
-
 // Manual field naming: convert a display name to a snake_case tag and check
 // it (same rule as the discovery route's tag validation).
 export function snakeCase(name: string): string {
@@ -148,7 +130,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
 
   const [popupName, setPopupName] = useState("");
-  const [popupProfileKey, setPopupProfileKey] = useState("");
   const [popupError, setPopupError] = useState<string | null>(null);
   const popupSelRectRef = useRef<DOMRect | null>(null);
   // Autosave: debounce content changes for AUTOSAVE_DELAY_MS, then run the
@@ -262,7 +243,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const y = above ? Math.max(rect.top - 104, 8) : rect.bottom + 8;
       setPopup({ x, y, above });
       setPopupName("");
-      setPopupProfileKey("");
       setPopupError(null);
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -750,15 +730,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       if (receipt && receipt.success === false) {
         setPopupError("This selection can't become a field (try plain text).");
         return;
-      }
-      if (popupProfileKey && profile) {
-        const v = profileValue(profile, popupProfileKey);
-        if (v) {
-          linkedValuesRef.current.set(tag, v);
-          // The one-pass autofill already ran on document open; fill this new
-          // field immediately so the link visibly does something.
-          await fillTagControls(doc, tag, v);
-        }
       }
       setPopup(null);
       popupSelRectRef.current = null;
@@ -1592,21 +1563,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               {popupError && (
                 <span className="text-[11px] text-destructive">{popupError}</span>
               )}
-              <Select
-                value={popupProfileKey}
-                onValueChange={(value) => setPopupProfileKey(value ?? "")}
-              >
-                <SelectTrigger className="h-7 w-full text-xs">
-                  <SelectValue placeholder="Link to profile field (optional)" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PROFILE_KEYS.map((k) => (
-                    <SelectItem key={k} value={k} className="text-xs">
-                      {k}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <div className="flex justify-end gap-1">
                 <Button
                   size="sm"
