@@ -61,22 +61,28 @@ function startEditorTour(
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
-      // Discovery takes a few seconds; advance automatically once the
-      // discovered field cards render (instead of a dead Next button).
+      // Discovery takes a few seconds; advance automatically once discovery
+      // finishes. Signal: the button flips from "Discovering…" back to
+      // "Discover fields" AND field cards exist. Cards alone aren't enough —
+      // a previous discovery run may have left them in the panel already.
       onHighlightStarted: () => {
+        let armed = false;
         if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
         fieldPoll = setInterval(() => {
-          if (!document.querySelector('[data-tour="field-card"]')) return;
+          const btn = document.querySelector<HTMLButtonElement>('[data-tour="discover-fields"]');
+          const btnIdle = btn && !btn.disabled && btn.textContent?.includes("Discover");
+          if (!btnIdle || !document.querySelector('[data-tour="field-card"]')) return;
+          // Wait one more tick: the very first poll fires before the click's
+          // setDiscoverBusy has re-rendered, which would read as idle.
+          if (!armed) { armed = true; return; }
           if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
-          fieldPoll = null;
           activeDriver?.moveNext();
         }, 500);
-        // ponytail: 60s ceiling — discovery either finished or failed by
+        // ponytail: 90s ceiling — discovery either finished or failed by
         // then; poll just stops and the user clicks Next manually.
         setTimeout(() => {
           if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
-          fieldPoll = null;
-        }, 60000);
+        }, 90000);
       },
     },
     {
