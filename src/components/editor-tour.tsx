@@ -62,19 +62,21 @@ function startEditorTour(
         prevBtnText: "Back",
       },
       // Discovery takes a few seconds; advance automatically once discovery
-      // finishes. Signal: the button flips from "Discovering…" back to
-      // "Discover fields" AND field cards exist. Cards alone aren't enough —
-      // a previous discovery run may have left them in the panel already.
+      // finishes. Require seeing the button BUSY first ("Discovering…") —
+      // proof the user's click started a run — then idle again with field
+      // cards present. Pre-existing cards from an earlier run don't advance
+      // because the busy phase never happened.
       onHighlightStarted: () => {
-        let armed = false;
+        let sawBusy = false;
         if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
         fieldPoll = setInterval(() => {
           const btn = document.querySelector<HTMLButtonElement>('[data-tour="discover-fields"]');
-          const btnIdle = btn && !btn.disabled && btn.textContent?.includes("Discover");
-          if (!btnIdle || !document.querySelector('[data-tour="field-card"]')) return;
-          // Wait one more tick: the very first poll fires before the click's
-          // setDiscoverBusy has re-rendered, which would read as idle.
-          if (!armed) { armed = true; return; }
+          if (!btn) return;
+          if (btn.disabled || btn.textContent?.includes("Discovering")) {
+            sawBusy = true;
+            return;
+          }
+          if (!sawBusy || !document.querySelector('[data-tour="field-card"]')) return;
           if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
           activeDriver?.moveNext();
         }, 500);
