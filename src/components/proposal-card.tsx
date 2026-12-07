@@ -55,7 +55,7 @@ export function ProposalCard({
           // storage unavailable — editor falls back to profile autofill
         }
         onDone();
-        window.location.href = `/editor/${encodeURIComponent(data.path)}?source=supabase`;
+        window.location.href = `/editor/doc?source=supabase&path=${encodeURIComponent(data.path)}`;
       } else {
         setError(data.error ?? "Create failed");
         setBusy(false);
