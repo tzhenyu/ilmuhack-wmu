@@ -100,9 +100,27 @@ function fileName(path: string | null) {
 // email]}) — render them as multi-line text instead of "[object Object]".
 function AddressValue({ profile, label }: { profile: Profile; label: string }) {
   const key = label === "Registered Address" ? "registered_address" : "business_address";
-  const addr = profile[key] as Record<string, unknown> | string | null;
+  const addr = profile[key] as Record<string, unknown> | string | unknown[] | null;
   if (addr == null) return <span className="text-muted-foreground">—</span>;
-  if (typeof addr === "string") return <>{addr}</>;
+  // jsonb can surface as an array of line parts (e.g. ["NO. 21","TAMAN ..."]) — join to text
+  if (Array.isArray(addr)) {
+    const joined = addr.filter((v) => typeof v === "string" && v.trim() !== "").join(", ");
+    return joined ? <>{joined}</> : <span className="text-muted-foreground">—</span>;
+  }
+  if (typeof addr === "string") {
+    if (addr.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(addr);
+        if (Array.isArray(parsed)) {
+          const joined = parsed.filter((v) => typeof v === "string" && v.trim() !== "").join(", ");
+          if (joined) return <>{joined}</>;
+        }
+      } catch {
+        // fall through to plain string
+      }
+    }
+    return <>{addr}</>;
+  }
   const lines = [
     addr.address,
     addr.post_code,
