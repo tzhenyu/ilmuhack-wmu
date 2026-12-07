@@ -26,3 +26,29 @@ export function validateCreateProposal(p: ProposalData): { ok: boolean; error?: 
   if (!Array.isArray(p.unresolved)) return { ok: false, error: "unresolved must be a list" };
   return { ok: true };
 }
+
+const PROPOSAL_OPEN = "<<<PROPOSAL";
+const PROPOSAL_CLOSE = ">>>PROPOSAL";
+
+/**
+ * Extract a trailing proposal block from assistant text and parse it.
+ * Returns { text, proposal } or null when no complete proposal is present.
+ * Tolerates a missing closing marker (stream cutoff).
+ */
+export function parseProposal(
+  text: string,
+): { text: string; proposal: ProposalData } | null {
+  const openIdx = text.lastIndexOf(PROPOSAL_OPEN);
+  if (openIdx === -1) return null;
+  const closeIdx = text.indexOf(PROPOSAL_CLOSE, openIdx);
+  const jsonPart = text
+    .slice(openIdx + PROPOSAL_OPEN.length, closeIdx === -1 ? undefined : closeIdx)
+    .trim();
+  const before = text.slice(0, openIdx).trimEnd();
+  try {
+    const proposal = JSON.parse(jsonPart) as ProposalData;
+    return { text: before, proposal };
+  } catch {
+    return null;
+  }
+}

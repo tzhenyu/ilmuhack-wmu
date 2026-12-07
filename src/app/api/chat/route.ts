@@ -18,11 +18,11 @@ When the user asks you to create a document from a template:
    matches what the user references (e.g. "current address" = the stored
    profile value), use that profileValue. Values the user did not state and
    that have no profileValue go in "unresolved".
-5. Output exactly one proposal with:
+5. Output exactly one proposal by ending your reply with this exact JSON block on its own lines:
+   <<<PROPOSAL
    { templatePath, folderPath, docName, fieldValues, unresolved }
-   where fieldValues maps field tag -> { value, alias } and unresolved is the
-   list of tags left blank. The user confirms before anything is created —
-   NEVER claim you have created a document, and never say it exists.`;
+   fieldValues maps tag -> { value, alias }. unresolved is a list of tags left blank.
+   Nothing may follow the closing <<<PROPOSAL marker (a closing >>>PROPOSAL line is allowed).`;
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
