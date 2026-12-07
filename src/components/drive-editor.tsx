@@ -889,8 +889,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     if (items.length === 0) return false;
     let ok = true;
     for (const item of items) {
+      // replaceContent's validator only accepts {kind:'inline', nodeType:'sdt',
+      // nodeId} — extra keys or a range-style target (what list/selectByTag
+      // items carry) are rejected and the replace silently no-ops. Derive the
+      // inline target from the control's id, same as the field-pill popup.
+      const nodeId =
+        item.id ?? item.nodeId ?? item.target?.nodeId ?? null;
+      const target = nodeId
+        ? { kind: "inline", nodeType: "sdt", nodeId }
+        : item.target;
       const receipt = await doc.contentControls.replaceContent({
-        target: item.target,
+        target,
         content: value,
         format: "text",
         overrideContentLock: true,
