@@ -177,20 +177,12 @@ export async function POST(req: Request) {
     );
   }
 
-  // Prefer the stored HTML from upload-time extraction; fall back to a fresh
-  // mammoth conversion when the row is missing or failed.
+  // Always convert fresh from storage: the stored doc_contents row can be
+  // stale (a file re-uploaded to the same path, or a row left over from a
+  // previous document), and discovery matching against the wrong text
+  // yields fields for a document that isn't this one.
   let html = "";
-  const { data: row } = await supabase
-    .from("doc_contents")
-    .select("content_html, status")
-    .eq("bucket", "documents")
-    .eq("path", relPath)
-    .eq("user_id", uid)
-    .maybeSingle();
-
-  if (row?.status === "ready" && row.content_html) {
-    html = row.content_html;
-  } else {
+  {
     const objectPath = `${uid}/${relPath}`;
     const { data: blob, error: downloadError } = await supabase.storage
       .from("documents")

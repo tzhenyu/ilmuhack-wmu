@@ -753,10 +753,12 @@ export default function DriveEditor({
       // ponytail: temporary discovery diagnostics — remove once match
       // failures (X not found in the document) are explained.
       if (notFound > 0) {
+        const listedAfter = await doc.contentControls.list();
+        const afterItems: Array<Record<string, any>> = Array.isArray(listedAfter)
+          ? listedAfter
+          : (listedAfter?.items ?? []);
         const appliedTags = new Set(
-          (await doc.contentControls.list()).items?.map(
-            (i: Record<string, any>) => i.properties?.tag,
-          ) ?? [],
+          afterItems.map((i) => i.properties?.tag),
         );
         console.warn(
           "[discover-fields] unmatched suggestions:",
