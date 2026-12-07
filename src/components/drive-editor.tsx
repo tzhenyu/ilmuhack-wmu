@@ -957,15 +957,29 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         // plain tags keep the whole value.
         const selfLine = tag.match(/_line_(\d+)$/);
         if (selfLine) {
-          const base = tag.slice(0, selfLine.index);
-          const lineTags = segments
-            .map((_, i) => `${base}_line_${i + 1}`)
-            .filter((t) => fields.some((f) => f.tag === t));
-          if (lineTags.length > 0) {
+          // Discovery names block lines inconsistently — line 1 may be
+          // "registered_address_block_line_1" while lines 2–4 are
+          // "registered_address_line_2" — so treat "_block" as optional when
+          // matching sibling line tags.
+          const rawBase = tag.slice(0, selfLine.index).replace(/_block$/, "");
+          const siblingTags = fields
+            .map((f) => f.tag)
+            .filter(
+              (t) =>
+                t !== tag &&
+                t.replace(/_block$/, "").startsWith(rawBase) &&
+                /_line_\d+$/.test(t),
+            );
+          if (siblingTags.length > 0) {
+            const ordered = [...siblingTags, tag].sort(
+              (a, b) =>
+                Number(a.match(/_line_(\d+)$/)![1]) -
+                Number(b.match(/_line_(\d+)$/)![1]),
+            );
             let any = false;
-            for (const [i, seg] of segments.entries()) {
-              const lineTag = `${base}_line_${i + 1}`;
-              if (!lineTags.includes(lineTag)) continue;
+            for (const [i, lineTag] of ordered.entries()) {
+              const seg = segments[i];
+              if (!seg) break;
               if (await fillTagControls(doc, lineTag, seg)) any = true;
             }
             return any;
