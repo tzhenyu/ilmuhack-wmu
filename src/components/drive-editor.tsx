@@ -1104,7 +1104,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           throw new Error(body?.error ?? `Failed to fetch document (${res.status})`);
         }
         const name = res.headers.get("X-Doc-Name");
-        if (name) setDocName(decodeURIComponent(name));
+        if (name) {
+          // Header carries "Folder/file"; show only the file part.
+          const decoded = decodeURIComponent(name);
+          setDocName(decoded.split("/").pop() ?? decoded);
+        }
         const blob = await res.blob();
         const file = new File(
           [blob],
