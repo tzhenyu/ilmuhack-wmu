@@ -1102,6 +1102,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           for (const [tag, fv] of Object.entries(proposed)) {
             if (fv?.value?.trim()) await fillTagControls(doc, tag, fv.value);
           }
+          // Superdoc applies replaceContent asynchronously; refresh too
+          // early and the sidebar pills read the pre-fill text.
+          await new Promise((r) => setTimeout(r, 300));
           await refreshFields();
           markDirty();
         } catch {
