@@ -60,12 +60,19 @@ function startEditorTour(
     },
     {
       element: '[data-tour="show-fields"]',
-      advanceOn: "click",
+      // Two clicks: show the boxes, then hide them — full toggle demo.
+      advanceOn: {
+        event: "click",
+        when: (() => {
+          let clicks = 0;
+          return () => ++clicks >= 2;
+        })(),
+      },
       popover: {
         title: "4 · Adjust the selection",
         side: "left",
         description:
-          "<b>Click the eye icon to toggle field boxes</b> — each discovered field is highlighted on the document. You can also select text in the document to add a field, and rename or delete fields in the panel.",
+          "<b>Click the eye icon twice</b> — field boxes appear on the document, then toggle off. Each discovered field is highlighted with its label chip. You can also select text in the document to add a field, and rename or delete fields in the panel.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
