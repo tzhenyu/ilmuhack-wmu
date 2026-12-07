@@ -130,9 +130,8 @@ export function startWorkspaceTour(
       },
     },
     {
-      element: '[data-tour="company-info"]',
-      // No auto-advance: the user studies the extracted profile, then
-      // continues manually.
+      // Spotlight the whole assistant panel, not just the tab trigger.
+      element: '[data-tour="ai-panel"]',
       popover: {
         title: "8 · The extracted profile",
         side: "left",
