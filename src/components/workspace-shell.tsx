@@ -1591,6 +1591,7 @@ export function WorkspaceShell() {
                 starred={starred.includes(file.id)}
                 dropTarget={dropTargetId === file.id}
                 editable={activeSection !== "templates"}
+                renamable={activeSection === "templates"}
                 renaming={renamingId === file.id}
                 deleting={deletingId === file.id}
                 onOpen={() => (file.isFolder ? openFolder(file) : openFile(file))}
@@ -1633,6 +1634,7 @@ export function WorkspaceShell() {
                     selected={selectedFileId === file.id}
                     starred={starred.includes(file.id)}
                     editable={activeSection !== "templates"}
+                    renamable={activeSection === "templates"}
                     onOpen={() => (file.isFolder ? openFolder(file) : openFile(file))}
                     onOpenEditor={() => file.isFolder ? openFolder(file) : isPdf(file) ? openFile(file) : openFile(file, true)}
                     onToggleStar={() => toggleStar(file)}
@@ -1692,6 +1694,7 @@ function FileRow({
   starred,
   dropTarget,
   editable,
+  renamable,
   onOpen,
   onOpenEditor,
   onToggleStar,
@@ -1711,6 +1714,7 @@ function FileRow({
   starred: boolean;
   dropTarget: boolean;
   editable: boolean;
+  renamable?: boolean;
   renaming?: boolean;
   deleting?: boolean;
   onDragStart?: (event: React.DragEvent) => void;
@@ -1787,7 +1791,7 @@ function FileRow({
               Download
             </MenuItem>
           )}
-          {editable && (
+          {(editable || renamable) && (
             <MenuItem onClick={onRename}>
               <Pencil />
               Rename
@@ -1821,6 +1825,7 @@ function FileCard({
   selected,
   starred,
   editable,
+  renamable,
   onOpen,
   onOpenEditor,
   onToggleStar,
@@ -1835,6 +1840,7 @@ function FileCard({
   selected: boolean;
   starred: boolean;
   editable: boolean;
+  renamable?: boolean;
 }) {
   return (
     <div
@@ -1872,7 +1878,7 @@ function FileCard({
               Download
             </MenuItem>
           )}
-          {editable && (
+          {(editable || renamable) && (
             <MenuItem onClick={onRename}>
               <Pencil />
               Rename
