@@ -1460,18 +1460,6 @@ export function WorkspaceShell() {
                   <Grid2x2 className="size-4" />
                 </button>
               </div>
-              {activeSection !== "templates" && subfolder && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExtractProfile}
-                  disabled={extracting}
-                  title="Extract company profile facts from this folder's files"
-                >
-                  <Sparkles className="text-[oklch(0.567_0.173_359.7)]" />
-                  {extracting ? "Extracting…" : "Extract"}
-                </Button>
-              )}
               <Button variant="outline" size="sm" onClick={refreshFiles} disabled={loading}>
                 <RefreshCw className={cn(loading && "animate-spin")} /><span className="hidden sm:inline">Refresh</span>
               </Button>
@@ -1652,7 +1640,7 @@ export function WorkspaceShell() {
       {aiPanelOpen && <button type="button" aria-label="Close assistant overlay" onClick={() => setAiPanelOpen(false)} className="fixed inset-0 z-40 bg-black/40 xl:hidden" />}
       <aside className={cn("ilmu-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
         <div className="mb-3 flex items-center gap-3"><div className="ilmu-logo"><Sparkles className="size-5" /></div><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-primary">ILMU Assistant</h2><p className="text-[11px] text-muted-foreground">AI conversation workspace</p></div><Button variant="ghost" size="icon-sm" onClick={() => setAiPanelOpen(false)} aria-label="Close AI panel"><X /></Button></div>
-        <AiPanelTabs company={activeSection === "templates" ? null : (subfolder?.id ?? null)} previewFile={previewFile} tab={assistantTab} setTab={setAssistantTab} />
+        <AiPanelTabs company={activeSection === "templates" ? null : (subfolder?.id ?? null)} previewFile={previewFile} tab={assistantTab} setTab={setAssistantTab} onExtract={subfolder && activeSection !== "templates" ? handleExtractProfile : undefined} extracting={extracting} />
       </aside>
 
     </div>
@@ -1908,11 +1896,15 @@ function AiPanelTabs({
   previewFile,
   tab,
   setTab,
+  onExtract,
+  extracting,
 }: {
   company: string | null;
   previewFile: DriveFile | null;
   tab: string;
   setTab: (tab: string) => void;
+  onExtract?: () => void;
+  extracting?: boolean;
 }) {
   return (
     <Tabs
@@ -1926,7 +1918,7 @@ function AiPanelTabs({
         <TabsTrigger value="chat">Chat</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
-      {tab === "info" && <CompanyInfoPanel company={company} />}
+      {tab === "info" && <CompanyInfoPanel company={company} onExtract={onExtract} extracting={extracting} />}
       {tab === "changes" && <CompanyChangesPanel company={company} />}
       <div className={cn("min-h-0 flex-1 flex-col", tab === "chat" ? "flex" : "hidden")}><ChatDemo /></div>
       {tab === "preview" && <FilePreviewPanel file={previewFile} />}
