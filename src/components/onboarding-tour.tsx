@@ -130,6 +130,20 @@ export function startWorkspaceTour(
       },
     },
     {
+      element: '[data-tour="company-info"]',
+      // No auto-advance: the user studies the extracted profile, then
+      // continues manually.
+      popover: {
+        title: "8 · The extracted profile",
+        side: "left",
+        description:
+          "This is everything DocEx extracted from the folder's documents via the Ilmu API — company details, addresses, capital, directors. <b>Review the facts, then click “Next”</b> to continue.",
+        nextBtnText: "Next",
+        showButtons: ["next", "previous", "close"],
+        prevBtnText: "Back",
+      },
+    },
+    {
       element: '[data-tour="create-new"]',
       advanceOn: "click",
       popover: {
