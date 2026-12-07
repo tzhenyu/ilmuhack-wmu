@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
+import { Sparkles } from "lucide-react";
 
 type Fact = { label: string; value: string | null; source: string | null };
 
@@ -117,7 +118,15 @@ function AddressValue({ profile, label }: { profile: Profile; label: string }) {
   );
 }
 
-export function CompanyInfoPanel({ company }: { company: string | null }) {
+export function CompanyInfoPanel({
+  company,
+  onExtract,
+  extracting,
+}: {
+  company: string | null;
+  onExtract?: () => void;
+  extracting?: boolean;
+}) {
   const [showSources, setShowSources] = useState(false);
   // SWR caches per company, so revisiting a folder renders instantly; the
   // previous company's data stays on screen while a new one loads.
@@ -163,7 +172,21 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
     <div className="flex min-h-0 flex-1 flex-col rounded-lg border">
       <div className="flex items-center justify-between border-b px-3 py-2">
         <h2 className="text-sm font-semibold">Company Info</h2>
-        {profile && (
+        <div className="flex items-center gap-1">
+          {onExtract && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              onClick={onExtract}
+              disabled={extracting}
+              title="Extract company profile facts from this folder's files"
+            >
+              <Sparkles className="size-3 text-[oklch(0.567_0.173_359.7)]" />
+              {extracting ? "Extracting…" : "Extract"}
+            </Button>
+          )}
+          {profile && (
           <Button
             variant="ghost"
             size="sm"
@@ -172,7 +195,8 @@ export function CompanyInfoPanel({ company }: { company: string | null }) {
           >
             {showSources ? "Hide sources" : "Show sources"}
           </Button>
-        )}
+          )}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {loading && <p className="text-xs text-muted-foreground">Loading…</p>}
