@@ -77,11 +77,27 @@ function sourceOf(profile: Profile, key: string): string | null {
   return typeof v === "string" ? v : null;
 }
 
+function factValue(value: unknown): string | null {
+  if (value == null) return null;
+  let v = value;
+  if (typeof v === "string" && v.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(v);
+      if (Array.isArray(parsed)) v = parsed;
+    } catch {
+      // keep original string
+    }
+  }
+  if (Array.isArray(v)) {
+    return v.filter((x) => typeof x === "string" && x.trim() !== "").join(", ") || null;
+  }
+  return String(v);
+}
+
 function fact(profile: Profile, key: string, label: string): Fact {
-  const value = profile[key];
   return {
     label,
-    value: value == null ? null : String(value),
+    value: factValue(profile[key]),
     source: sourceOf(profile, key),
   };
 }
