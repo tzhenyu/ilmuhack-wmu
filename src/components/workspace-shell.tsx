@@ -68,7 +68,7 @@ import {
   X,
 } from "lucide-react";
 
-type SortKey = "name" | "size" | "modifiedTime";
+type SortKey = "name" | "size" | "modifiedTime" | "type";
 type SortDir = "asc" | "desc";
 type ViewMode = "list" | "grid";
 type SectionKey =
@@ -869,6 +869,11 @@ export function WorkspaceShell() {
         const tb = b.modifiedTime ? new Date(b.modifiedTime).getTime() : 0;
         return (ta - tb) * dir;
       }
+      if (sortKey === "type") {
+        const label = (f: typeof a) =>
+          f.isFolder ? "folder" : f.origin === "generated" ? "generated" : "document";
+        return label(a).localeCompare(label(b)) * dir;
+      }
       return a.name.localeCompare(b.name) * dir;
     });
 
@@ -896,7 +901,7 @@ export function WorkspaceShell() {
     if (dragged && dragged.id !== folder.id) handleMove(dragged, folder);
   }
 
-  const sortState: Record<SortKey, SortDir> = { name: sortDir, size: sortDir, modifiedTime: sortDir };
+  const sortState: Record<SortKey, SortDir> = { name: sortDir, size: sortDir, modifiedTime: sortDir, type: sortDir };
 
   return (
     <div className="docex-workspace flex min-h-0 flex-1 overflow-hidden">
@@ -1514,6 +1519,7 @@ export function WorkspaceShell() {
                   ["name", "Name"],
                   ["size", "Size"],
                   ["modifiedTime", "Modified"],
+                  ["type", "Type"],
                 ] as [SortKey, string][]
               ).map(([key, label], index) => (
                 <button
@@ -1530,7 +1536,6 @@ export function WorkspaceShell() {
                   {sortKey === key && <span aria-hidden>{sortDir === "asc" ? "↑" : "↓"}</span>}
                 </button>
               ))}
-              <span>Type</span>
               <span className="text-right">Actions</span>
             </div>
           )}
