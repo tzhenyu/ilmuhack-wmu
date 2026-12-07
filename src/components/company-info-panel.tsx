@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Sparkles } from "lucide-react";
@@ -127,7 +126,6 @@ export function CompanyInfoPanel({
   onExtract?: () => void;
   extracting?: boolean;
 }) {
-  const [showSources, setShowSources] = useState(false);
   // SWR caches per company, so revisiting a folder renders instantly; the
   // previous company's data stays on screen while a new one loads.
   const {
@@ -186,16 +184,6 @@ export function CompanyInfoPanel({
               {extracting ? "Extracting…" : "Extract"}
             </Button>
           )}
-          {profile && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs"
-            onClick={() => setShowSources((v) => !v)}
-          >
-            {showSources ? "Hide sources" : "Show sources"}
-          </Button>
-          )}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
@@ -222,7 +210,7 @@ export function CompanyInfoPanel({
                       ) : (
                         row.value ?? <span className="text-muted-foreground">—</span>
                       )}
-                      {showSources && row.source && (
+                      {row.source && (
                         <span className="block text-[10px] text-muted-foreground">
                           from {fileName(row.source)}
                         </span>
@@ -246,7 +234,7 @@ export function CompanyInfoPanel({
                               {n.no}
                             </span>
                           )}
-                          {showSources && n.source && (
+                          {n.source && (
                             <span className="block text-[10px] text-muted-foreground">
                               from {fileName(n.source)}
                             </span>
@@ -274,7 +262,7 @@ export function CompanyInfoPanel({
                       <tr key={i} className="border-t">
                         <td className="py-1 pr-2">
                           {o.name}
-                          {showSources && o.source && (
+                          {o.source && (
                             <span className="block text-[10px] text-muted-foreground">
                               from {fileName(o.source)}
                             </span>
@@ -297,7 +285,7 @@ export function CompanyInfoPanel({
                       <tr key={i} className="border-t">
                         <td className="py-1 pr-2">
                           {s.name}
-                          {showSources && s.source && (
+                          {s.source && (
                             <span className="block text-[10px] text-muted-foreground">
                               from {fileName(s.source)}
                             </span>
@@ -326,7 +314,7 @@ export function CompanyInfoPanel({
                               {a.firm_no}
                             </span>
                           )}
-                          {showSources && a.source && (
+                          {a.source && (
                             <span className="block text-[10px] text-muted-foreground">
                               from {fileName(a.source)}
                             </span>
@@ -356,7 +344,7 @@ export function CompanyInfoPanel({
                       <tr key={i} className="border-t">
                         <td className="py-1 pr-2">
                           {b.name}
-                          {showSources && b.source && (
+                          {b.source && (
                             <span className="block text-[10px] text-muted-foreground">
                               from {fileName(b.source)}
                             </span>
