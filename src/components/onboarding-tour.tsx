@@ -220,6 +220,10 @@ export function OnboardingTour(): null {
           return;
         }
         if (leg !== "home2") return; // editor legs belong to the editor page
+        // The shell must have rendered the sidebar before a tour can
+        // spotlight it — starting earlier yields an invisible tour.
+        if (!document.querySelector('[data-tour="folders-nav"]')) return;
+        if (!TourActionsContext.current) return; // shell still mounting
         const supabase = createClient();
         const { data } = await supabase.auth.getUser();
         console.log("[tour] home2 resume auth:", data.user?.email ?? "(no session yet)");
@@ -230,6 +234,7 @@ export function OnboardingTour(): null {
           return;
         }
         clearInterval(poll);
+        console.log("[tour] starting home2 leg");
         startWorkspaceTour(TourActionsContext.current!, "home2");
       })();
     }, 500);

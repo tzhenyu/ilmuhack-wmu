@@ -106,9 +106,15 @@ function startEditorTour(
     },
     {
       element: '[data-tour="home-link"]',
-      advanceOn: "click",
-      // Arm the handoff as soon as this step shows — page unload on the
-      // anchor click must not be able to lose it.
+      // Full reload on click: guarantees the workspace boots fresh and the
+      // home2 resume poll sees a clean page (client nav races otherwise).
+      advanceOn: {
+        event: "click",
+        when: () => {
+          setTimeout(() => window.location.href = "/", 50);
+          return false; // never advance here — the reload ends this leg
+        },
+      },
       onHighlightStarted: () => {
         console.log("[tour] home-link step shown; arming home2 leg");
         setTourLeg("home2");
