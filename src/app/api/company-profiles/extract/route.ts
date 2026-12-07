@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { ilmuModels } from "@/lib/ai/provider";
+import { docexModels } from "@/lib/ai/provider";
 import { extractionSchema } from "@/lib/extraction-schema";
 
 
@@ -237,7 +237,7 @@ async function extractForCompany(
     const text = docText(doc);
     if (!text?.trim()) continue;
     const { object } = await generateObject({
-      model: ilmuModels.mini,
+      model: docexModels.mini,
       schema: extractionSchema,
       system: SYSTEM,
       prompt: buildPrompt(doc.path, doc.updated_at, text),
@@ -363,7 +363,7 @@ async function extractForCompany(
     if (typeof flat !== "string" || !flat.trim() || flat.includes("\n")) continue;
     try {
       const { object } = await generateObject({
-        model: ilmuModels.mini,
+        model: docexModels.mini,
         schema: z.object({
           lines: z.array(z.string()).max(6).describe(
             'The address split into 2-4 logical lines: [building/unit lines..., street/area line, "postcode town state"]. Verbatim wording, same address.',

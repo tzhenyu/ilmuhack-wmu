@@ -274,45 +274,43 @@
   max-width: 100%;
 }
 
-/* ILMU workspace design system. Scoped to the dashboard; editor remains intact. */
-.ilmu-workspace { --ilmu-navy:#1D356D; --ilmu-purple:#52366F; --ilmu-plum:#86396E; --ilmu-rose:#C23E73; }
-.ilmu-sidebar { background: linear-gradient(165deg,#1D356D 0%,#233662 65%,#3E345F 100%); border-right: 1px solid #ffffff13; }
-.ilmu-logo { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:linear-gradient(135deg,#52366F,#C23E73); color:white; box-shadow:0 5px 14px #52366f25; }
-.ilmu-create { min-height:42px; box-shadow:0 5px 16px #131d3933; }
-.ilmu-nav { position:relative; min-height:40px; }
-.ilmu-nav-active::before { content:""; position:absolute; left:0; top:9px; bottom:9px; width:3px; background:#C23E73; border-radius:3px; }
-.ilmu-main { background: radial-gradient(ellipse at 100% 0%,#52366f08,transparent 45%),#F5F6FA; container-type:inline-size; }
-.ilmu-eyebrow { color:#86396E; font-size:10px; font-weight:700; letter-spacing:.13em; margin-bottom:5px; }
-.ilmu-primary { background:linear-gradient(115deg,#1D356D,#52366F); color:#fff; box-shadow:0 3px 9px #1d356d1c; }
-.ilmu-stat { min-width:0; background:white; border:1px solid #E1E4ED; border-radius:14px; padding:14px; box-shadow:0 3px 10px #1d356d06; }
-.ilmu-stat:nth-child(2) { background:linear-gradient(145deg,#fff,#52366f08); }
-.ilmu-stat:nth-child(3) { background:linear-gradient(145deg,#fff,#c23e7308); }
-.ilmu-outline { color:#52366F; background:white; border:1px solid #E1E4ED; padding:6px 9px; font-size:12px; }
-.ilmu-outline:hover,.ilmu-outline[aria-expanded=true] { background:#F0EEF4; }
-.ilmu-file-surface { overflow:hidden; box-shadow:0 4px 20px #1d356d08; }
-.ilmu-file-columns { grid-template-columns:minmax(0,1fr) 64px 90px 44px 50px 38px; gap:10px; }
-.ilmu-file-icon { display:grid; place-items:center; width:32px; height:36px; flex:none; border-radius:9px; background:#52366f0e; }
-.ilmu-file-row { min-height:66px; }
-.ilmu-file-row:last-child { border-bottom:0; }
-.ilmu-assistant { min-width:320px; max-width:640px; box-shadow:-4px 0 20px #1d356d05; }
-.ilmu-assistant-tabs [data-slot="tabs-trigger"] { padding:8px 5px; }
-.ilmu-assistant-tabs [data-selected] { background:linear-gradient(115deg,#1D356D,#52366F); color:white; }
-.ilmu-progress { height:7px; border:0; border-radius:10px; overflow:hidden; accent-color:#52366F; }
-.ilmu-progress::-webkit-progress-bar { background:#F0EEF4; }
-.ilmu-progress::-webkit-progress-value { background:linear-gradient(90deg,#1D356D,#C23E73); }
-.ilmu-workspace button:focus-visible { outline:2px solid #C23E73; outline-offset:2px; }
-.ilmu-workspace [data-slot="menu-trigger"]:has(> span:first-child:last-of-type) { min-width:0; }
+/* DocEx workspace design system. Scoped to the dashboard; editor remains intact. */
+.docex-workspace { --docex-navy:#1D356D; --docex-purple:#52366F; --docex-plum:#86396E; --docex-rose:#C23E73; }
+.docex-sidebar { background: linear-gradient(165deg,#1D356D 0%,#233662 65%,#3E345F 100%); border-right: 1px solid #ffffff13; }
+.docex-logo { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:linear-gradient(135deg,#52366F,#C23E73); color:white; box-shadow:0 5px 14px #52366f25; }
+.docex-create { min-height:42px; box-shadow:0 5px 16px #131d3933; }
+.docex-nav { position:relative; min-height:40px; }
+.docex-nav-active::before { content:""; position:absolute; left:0; top:9px; bottom:9px; width:3px; background:#C23E73; border-radius:3px; }
+.docex-main { background: radial-gradient(ellipse at 100% 0%,#52366f08,transparent 45%),#F5F6FA; container-type:inline-size; }
+.docex-eyebrow { color:#86396E; font-size:10px; font-weight:700; letter-spacing:.13em; margin-bottom:5px; }
+.docex-stat { min-width:0; background:white; border:1px solid #E1E4ED; border-radius:14px; padding:14px; box-shadow:0 3px 10px #1d356d06; }
+.docex-stat:nth-child(2) { background:linear-gradient(145deg,#fff,#52366f08); }
+.docex-outline { color:#52366F; background:white; border:1px solid #E1E4ED; padding:6px 9px; font-size:12px; }
+.docex-outline:hover,.docex-outline[aria-expanded=true] { background:#F0EEF4; }
+.docex-file-surface { overflow:hidden; box-shadow:0 4px 20px #1d356d08; }
+.docex-file-columns { grid-template-columns:minmax(0,1fr) 64px 90px 44px 50px 38px; gap:10px; }
+.docex-file-icon { display:grid; place-items:center; width:32px; height:36px; flex:none; border-radius:9px; background:#52366f0e; }
+.docex-file-row { min-height:66px; }
+.docex-file-row:last-child { border-bottom:0; }
+.docex-assistant { min-width:320px; max-width:640px; box-shadow:-4px 0 20px #1d356d05; }
+.docex-assistant-tabs [data-slot="tabs-trigger"] { padding:8px 5px; }
+.docex-assistant-tabs [data-slot="tabs-trigger"][data-active] { background:linear-gradient(115deg,#1D356D,#52366F); color:white; }
+.docex-progress { height:7px; border:0; border-radius:10px; overflow:hidden; accent-color:#52366F; }
+.docex-progress::-webkit-progress-bar { background:#F0EEF4; }
+.docex-progress::-webkit-progress-value { background:linear-gradient(90deg,#1D356D,#C23E73); }
+.docex-workspace button:focus-visible { outline:2px solid #C23E73; outline-offset:2px; }
+.docex-workspace [data-slot="menu-trigger"]:has(> span:first-child:last-of-type) { min-width:0; }
 @container (max-width: 690px) {
- .ilmu-file-columns { grid-template-columns:minmax(0,1fr) 68px 82px 32px; gap:8px; }
- .ilmu-file-columns > :nth-child(4), .ilmu-file-columns > :nth-child(5) { display:none; }
+ .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 82px 32px; gap:8px; }
+ .docex-file-columns > :nth-child(4), .docex-file-columns > :nth-child(5) { display:none; }
 }
 @container (max-width: 430px) {
- .ilmu-file-columns { grid-template-columns:minmax(0,1fr) 68px 32px; gap:7px; }
- .ilmu-file-columns > :nth-child(3) { display:none; }
- .ilmu-file-row { min-height:60px; }
- .ilmu-stat { padding:10px; }
+ .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 32px; gap:7px; }
+ .docex-file-columns > :nth-child(3) { display:none; }
+ .docex-file-row { min-height:60px; }
+ .docex-stat { padding:10px; }
 }
-@media (max-width:1279px) { .ilmu-assistant { width:min(100vw,440px) !important; min-width:0; max-width:none; } }
-@media (prefers-reduced-motion:reduce) { .ilmu-workspace * { scroll-behavior:auto !important; transition-duration:0s !important; } }
+@media (max-width:1279px) { .docex-assistant { width:min(100vw,440px) !important; min-width:0; max-width:none; } }
+@media (prefers-reduced-motion:reduce) { .docex-workspace * { scroll-behavior:auto !important; transition-duration:0s !important; } }
 
-.ilmu-action > svg:last-child:not(:first-child) { display:none; }
+.docex-action > svg:last-child:not(:first-child) { display:none; }
