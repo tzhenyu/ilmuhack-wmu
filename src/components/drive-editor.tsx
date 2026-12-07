@@ -415,9 +415,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // Discovery-time profile links (tag → company_profiles value), kept in a
   // ref so refreshFields can overlay them onto the listed fields.
   const linkedValuesRef = useRef<Map<string, string>>(new Map());
-  // Tags the autofill pass actually filled this document open — drives the
-  // "Auto-filled" indicator. Reset when discovery runs again.
-  const [autoFilledTags, setAutoFilledTags] = useState<Set<string>>(new Set());
 
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
@@ -650,7 +647,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         if (f.profileValue) links.set(f.tag, f.profileValue);
       }
       linkedValuesRef.current = links;
-      setAutoFilledTags(new Set());
 
       const { applied, notFound } = await applyPlaceholderFields(doc, suggested);
       await refreshFields();
@@ -711,12 +707,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
           linkedValuesRef.current.set(tag, v);
           // The one-pass autofill already ran on document open; fill this new
           // field immediately so the link visibly does something.
-          try {
-            await fillTagControls(doc, tag, v);
-            setAutoFilledTags((prev) => new Set(prev).add(tag));
-          } catch {
-            // Fill failed; the suggestion chip still offers the value.
-          }
+          await fillTagControls(doc, tag, v);
         }
       }
       setPopup(null);
@@ -1036,7 +1027,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         }
       }
       if (filledTags.size > 0) {
-        setAutoFilledTags(filledTags);
         await refreshFields();
         markDirty();
       }
@@ -1417,33 +1407,30 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                         }
                       }}
                     />
-                    {autoFilledTags.has(field.tag) ? (
-                      <Badge
-                        className="self-start rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-normal text-emerald-700 border border-emerald-500/30"
-                        title="Filled automatically from the company profile when the document opened"
-                      >
-                        Auto-filled
-                      </Badge>
-                    ) : null}
-                    {suggestionFor(field.tag, field.profileValue) &&
-                    field.text.trim() !== suggestionFor(field.tag, field.profileValue) ? (
-                      <button
-                        type="button"
-                        className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
-                        title="Fill with the value extracted from this company's files"
-                        disabled={status !== "ready" || fieldBusy}
-                        onClick={() =>
-                          void handleFillField(
-                            field.tag,
-                            suggestionFor(field.tag, field.profileValue) ?? "",
-                          )
-                        }
-                      >
-                        <Sparkles className="size-3 shrink-0" />
-                        <span className="truncate">
+                    {suggestionFor(field.tag, field.profileValue) ? (
+                      field.text.trim() === suggestionFor(field.tag, field.profileValue) ? (
+                        <Badge className="self-start rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-normal text-primary border border-primary/30">
                           {suggestionFor(field.tag, field.profileValue)}
-                        </span>
-                      </button>
+                        </Badge>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ml-1 flex max-w-full items-center gap-1 self-start rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-left text-[11px] text-primary hover:bg-primary/20"
+                          title="Fill with the value extracted from this company's files"
+                          disabled={status !== "ready" || fieldBusy}
+                          onClick={() =>
+                            void handleFillField(
+                              field.tag,
+                              suggestionFor(field.tag, field.profileValue) ?? "",
+                            )
+                          }
+                        >
+                          <Sparkles className="size-3 shrink-0" />
+                          <span className="truncate">
+                            {suggestionFor(field.tag, field.profileValue)}
+                          </span>
+                        </button>
+                      )
                     ) : null}
                   </div>
                 ))}
