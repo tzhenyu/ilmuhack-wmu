@@ -638,12 +638,21 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         return;
       }
 
-      // Remember discovery-time profile links so autofill can fill these
-      // fields even when their tags don't match a profile key. Cleared on
-      // each discovery run so stale links don't survive a re-discovery.
+      // Remember discovery-time profile links so the sidebar chips can
+      // suggest these values even when their tags don't match a profile key.
+      // Cleared on each discovery run so stale links don't survive a
+      // re-discovery. A multi-line block (address) is split into numbered
+      // line controls — record each line verbatim under its `${tag}_line_N`
+      // key so line chips suggest the document's own line, not a comma-split
+      // guess (profile addresses are often stored comma-less).
       const links = new Map<string, string>();
       for (const f of suggested) {
         if (f.profileValue) links.set(f.tag, f.profileValue);
+        const block = f.patterns?.find((p) => p.includes("\n"));
+        if (block) {
+          const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+          lines.forEach((line, i) => links.set(`${f.tag}_line_${i + 1}`, line));
+        }
       }
       linkedValuesRef.current = links;
 
