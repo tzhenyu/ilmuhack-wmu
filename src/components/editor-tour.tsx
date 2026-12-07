@@ -36,6 +36,7 @@ export function EditorTour({ isTemplate }: { isTemplate: boolean }): null {
 
 let activeDriver: Driver | null = null;
 let panelResizeObserver: ResizeObserver | null = null;
+let fieldPoll: ReturnType<typeof setInterval> | null = null;
 
 function startEditorTour(
   leg: "editor1" | "editor2",
@@ -50,19 +51,32 @@ function startEditorTour(
     // then instead of advancing on click.
     {
       element: '[data-tour="discover-fields"]',
+      advanceOn: "click",
       popover: {
         title: "3 · Discover the fields",
         // Narrow 320px panel: default placement covers the button.
         side: "left",
         description:
-          "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
+          "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields. The tour moves on when the fields appear.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
-        onNextClick: () => {
-          // Guard: only advance once discovery has actually rendered fields.
-          if (!document.querySelector('[data-tour="show-fields"]')) return;
+      },
+      // Discovery takes a few seconds; advance automatically once the
+      // discovered field cards render (instead of a dead Next button).
+      onHighlightStarted: () => {
+        if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
+        fieldPoll = setInterval(() => {
+          if (!document.querySelector('[data-tour="field-card"]')) return;
+          if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
+          fieldPoll = null;
           activeDriver?.moveNext();
-        },
+        }, 500);
+        // ponytail: 60s ceiling — discovery either finished or failed by
+        // then; poll just stops and the user clicks Next manually.
+        setTimeout(() => {
+          if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
+          fieldPoll = null;
+        }, 60000);
       },
     },
     {
@@ -180,6 +194,8 @@ function startEditorTour(
       }
       panelResizeObserver?.disconnect();
       panelResizeObserver = null;
+      if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
+      fieldPoll = null;
     },
   });
   activeDriver.drive();

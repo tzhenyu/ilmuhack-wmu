@@ -1631,6 +1631,7 @@ export default function DriveEditor({
                     // defaultValue across re-renders, so a fill must remount
                     // the card to show the new value.
                     key={`${field.key}-${field.text}`}
+                    data-tour="field-card"
                     className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
                   >
                     <div className="flex items-center gap-1.5">
