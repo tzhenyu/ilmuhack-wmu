@@ -190,12 +190,13 @@
      wrapper is position:relative. Here it straddles the box's top-left
      border, like a detection-model label. */
   position: absolute !important;
-  /* Park the chip INSIDE the box's top-right corner. Above-the-box placement
-     gets clipped when the field sits in a table cell (cells clip anything
-     poking past their top edge), so inside placement is safe everywhere. */
-  left: auto !important;
-  right: -2px !important;
-  top: -2px !important;
+  /* Top-left, straddling/above the box's top border, like a detection-model
+     label. In table cells the cell may clip what pokes above it — if that
+     ever bites, add overflow:visible to the clipping ancestor instead of
+     moving the chip back inside. */
+  left: -2px !important;
+  right: auto !important;
+  top: calc(-1em - 2px) !important;
   bottom: auto !important;
   transform: none;
   display: inline-flex !important;
@@ -218,7 +219,7 @@
   /* Clickable affordance: the chip is a button (opens the field popup). It
      sits above the value (z-index 5) so hover/click hit the chip, not the
      text under it; the value itself keeps its own caret for editing. */
-  z-index: 5;
+  z-index: 1000 !important;
   pointer-events: auto;
   cursor: pointer;
 }
