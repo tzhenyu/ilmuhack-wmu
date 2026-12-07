@@ -190,14 +190,14 @@
      wrapper is position:relative. Here it straddles the box's top-left
      border, like a detection-model label. */
   position: absolute !important;
-  left: -2px !important;
-  /* Sit the chip fully above the box: shift up by its own height, then 2px
-     down so its bottom edge is flush with the top border. !important beats
-     the engine stylesheet, which positions this chip via bottom/left. Don't
-     use the inset-block shorthand here — resetting it would also wipe top. */
-  top: 0 !important;
+  /* Park the chip INSIDE the box's top-right corner. Above-the-box placement
+     gets clipped when the field sits in a table cell (cells clip anything
+     poking past their top edge), so inside placement is safe everywhere. */
+  left: auto !important;
+  right: -2px !important;
+  top: -2px !important;
   bottom: auto !important;
-  transform: translateY(calc(-100% + 2px));
+  transform: none;
   display: inline-flex !important;
   height: auto !important;
   max-width: 160px;
