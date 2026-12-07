@@ -303,11 +303,11 @@
 .docex-workspace button:focus-visible { outline:2px solid #C23E73; outline-offset:2px; }
 .docex-workspace [data-slot="menu-trigger"]:has(> span:first-child:last-of-type) { min-width:0; }
 @container (max-width: 690px) {
- .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 82px 32px; gap:8px; }
+ .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 82px 70px 32px; gap:8px; }
 }
 @container (max-width: 430px) {
- .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 32px; gap:7px; }
- .docex-file-columns > :nth-child(3) { display:none; } .docex-file-row { min-height:60px; }
+ .docex-file-columns { grid-template-columns:minmax(0,1fr) 68px 70px 32px; gap:7px; }
+ .docex-file-columns > :nth-child(2) { display:none; } .docex-file-row { min-height:60px; }
  .docex-stat { padding:10px; }
 }
 @media (max-width:1279px) { .docex-assistant { width:min(100vw,440px) !important; min-width:0; max-width:none; } }
