@@ -746,6 +746,23 @@ export default function DriveEditor({
         doc,
         suggested,
       );
+      // ponytail: temporary discovery diagnostics — remove once match
+      // failures (X not found in the document) are explained.
+      if (notFound > 0) {
+        const appliedTags = new Set(
+          (await doc.contentControls.list()).items?.map(
+            (i: Record<string, any>) => i.properties?.tag,
+          ) ?? [],
+        );
+        console.warn(
+          "[discover-fields] unmatched suggestions:",
+          JSON.stringify(
+            suggested.filter((f) => !appliedTags.has(f.tag)),
+            null,
+            1,
+          ),
+        );
+      }
       for (const [tag, line] of lineTags) links.set(tag, line);
       // Existing line controls (wrapped by an earlier discovery) are never
       // re-created — overlapsExisting skips them, so lineTags has no entry.
