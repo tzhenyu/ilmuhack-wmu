@@ -76,7 +76,9 @@ export async function GET(request: Request) {
     .eq("bucket", bucket)
     .eq("user_id", uid);
   const originByPath = new Map(
-    (contents ?? []).map((row) => [`${prefix}${row.path}`, row.origin as string]),
+    // doc_contents.path is the full relative path (subfolders included),
+    // so only the uid prefix is added — not the current folder path.
+    (contents ?? []).map((row) => [`${uid}/${row.path}`, row.origin as string]),
   );
 
   return NextResponse.json({
