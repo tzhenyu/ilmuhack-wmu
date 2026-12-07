@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { driver, type DriveStep, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
-import { getTourLeg, setTourLeg, markTourDone, clearTourLeg } from "@/lib/tour";
+import { getTourLeg, setTourLeg, markTourDone, markTourSkipped, clearTourLeg } from "@/lib/tour";
 
 // Editor legs of the single guest tour. Mounted in the editor; starts only
 // when the workspace leg handed off (leg flag) and the doc is ready.
@@ -168,8 +168,8 @@ function startEditorTour(
           clearTourLeg();
         }
       } else {
-        // Skipped (✕ / Esc) — the tour is over for good; consume the leg.
-        markTourDone();
+        // Skipped (✕ / Esc) — suppress for this session only; consume leg.
+        markTourSkipped();
         clearTourLeg();
       }
       panelResizeObserver?.disconnect();

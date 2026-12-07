@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   isGuest,
   shouldAutoStartTour,
-  markTourDone,
+  markTourDone, markTourSkipped,
   setTourLeg,
   getTourLeg,
   peekTourLeg,
@@ -36,10 +36,27 @@ describe("tour state", () => {
     expect(shouldAutoStartTour(undefined)).toBe(false);
   });
 
-  it("markTourDone persists one flag and suppresses auto-start", () => {
+  it("markTourDone persists versioned flag and suppresses auto-start", () => {
     markTourDone();
-    expect(store.get("docex.tourDone")).toBe("1");
+    expect(store.get("docex.tourDone.v2")).toBe("1");
     expect(shouldAutoStartTour("test@example.com")).toBe(false);
+  });
+
+  it("skip suppresses only for the session, not permanently", () => {
+    store.clear();
+    clearTourLeg();
+    // The skip flag lives in sessionStorage — stub it alongside localStorage.
+    const session = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => session.get(k) ?? null,
+      setItem: (k: string, v: string) => void session.set(k, v),
+      removeItem: (k: string) => void session.delete(k),
+    });
+    expect(shouldAutoStartTour("test@example.com")).toBe(true);
+    markTourSkipped();
+    expect(shouldAutoStartTour("test@example.com")).toBe(false);
+    session.clear();
+    expect(shouldAutoStartTour("test@example.com")).toBe(true); // fresh session
   });
 
   it("legs round-trip, peek does not consume, get consumes", () => {

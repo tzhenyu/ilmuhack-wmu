@@ -6,6 +6,7 @@ import "driver.js/dist/driver.css";
 import {
   shouldAutoStartTour,
   markTourDone,
+  markTourSkipped,
   setTourLeg,
   peekTourLeg,
   clearTourLeg,
@@ -153,8 +154,8 @@ export function startWorkspaceTour(
         if (leg === "start") setTourLeg("editor1");
         if (leg === "home2") setTourLeg("editor2");
       } else {
-        // Skipped (✕ / Esc) — the tour is over for good.
-        markTourDone();
+        // Skipped (✕ / Esc) — suppress for this session only.
+        markTourSkipped();
         clearTourLeg();
       }
     },
@@ -162,7 +163,9 @@ export function startWorkspaceTour(
       const index = options.index ?? 0;
       if (leg === "start" && index === 1) actions.goToSection("templates");
       if (leg === "home2") {
-        if (index === 0) actions.goToSection("documents");
+        // Resume lands in the folders section (its label is "My
+        // Documents"); navigating to flat "documents" would hide folders.
+        if (index === 0) actions.goToSection("folders");
         if (index === 2) actions.openAiTab("info");
       }
     },

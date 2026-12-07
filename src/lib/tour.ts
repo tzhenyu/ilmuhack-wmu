@@ -47,11 +47,15 @@ export function clearTourLeg(): void {
   } catch {}
 }
 
-// Auto-start only for the guest account that hasn't completed the tour.
+// Auto-start only for the guest account that hasn't completed or skipped
+// the tour this session. Done flag is versioned so stale flags from
+// earlier tour revisions are ignored.
 export function shouldAutoStartTour(email: string | undefined): boolean {
   if (!isGuest(email)) return false;
   try {
-    return localStorage.getItem("docex.tourDone") !== "1";
+    if (localStorage.getItem("docex.tourDone.v2") === "1") return false;
+    if (sessionStorage.getItem("docex.tourSkipped") === "1") return false;
+    return true;
   } catch {
     return false;
   }
@@ -59,6 +63,14 @@ export function shouldAutoStartTour(email: string | undefined): boolean {
 
 export function markTourDone(): void {
   try {
-    localStorage.setItem("docex.tourDone", "1");
+    localStorage.setItem("docex.tourDone.v2", "1");
+  } catch {}
+}
+
+// Skipping ends the tour for this browser session only; a fresh visit
+// restarts it. Finishing the final step is what marks it done forever.
+export function markTourSkipped(): void {
+  try {
+    sessionStorage.setItem("docex.tourSkipped", "1");
   } catch {}
 }
