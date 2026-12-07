@@ -1,9 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
-import { isGuest, shouldAutoStartTour, markTourDone } from "../../src/lib/tour";
+import {
+  isGuest,
+  shouldAutoStartTour,
+  markTourDone,
+  setTourLeg,
+  getTourLeg,
+  peekTourLeg,
+  clearTourLeg,
+} from "../../src/lib/tour";
 
 // Node 22+ has localStorage behind --localstorage-file; provide a minimal
-// stub since tour.ts only needs get/set. Hoisted above imports is fine:
-// tour.ts touches localStorage only inside function bodies at call time.
+// stub since tour.ts only needs get/set/remove.
 const store = new Map<string, string>();
 vi.stubGlobal("localStorage", {
   getItem: (k: string) => store.get(k) ?? null,
@@ -23,18 +30,31 @@ describe("tour state", () => {
     expect(isGuest(undefined)).toBe(false);
   });
 
-  it("auto-starts only for guests without the per-tour done flag", () => {
-    expect(shouldAutoStartTour("test@example.com", "workspace")).toBe(true);
-    expect(shouldAutoStartTour("someone@else.com", "workspace")).toBe(false);
-    expect(shouldAutoStartTour(undefined, "editor")).toBe(false);
+  it("auto-starts only for guests without the done flag", () => {
+    expect(shouldAutoStartTour("test@example.com")).toBe(true);
+    expect(shouldAutoStartTour("someone@else.com")).toBe(false);
+    expect(shouldAutoStartTour(undefined)).toBe(false);
   });
 
-  it("markTourDone persists per tour and suppresses auto-start", () => {
-    markTourDone("workspace");
-    markTourDone("editor");
-    expect(store.get("ilmu.tourDone.workspace")).toBe("1");
-    expect(store.get("ilmu.tourDone.editor")).toBe("1");
-    expect(shouldAutoStartTour("test@example.com", "workspace")).toBe(false);
-    expect(shouldAutoStartTour("test@example.com", "editor")).toBe(false);
+  it("markTourDone persists one flag and suppresses auto-start", () => {
+    markTourDone();
+    expect(store.get("docex.tourDone")).toBe("1");
+    expect(shouldAutoStartTour("test@example.com")).toBe(false);
+  });
+
+  it("legs round-trip, peek does not consume, get consumes", () => {
+    clearTourLeg();
+    expect(getTourLeg()).toBeNull();
+    setTourLeg("editor1");
+    expect(peekTourLeg()).toBe("editor1");
+    expect(peekTourLeg()).toBe("editor1"); // still there
+    expect(getTourLeg()).toBe("editor1");
+    expect(getTourLeg()).toBeNull(); // consumed
+    setTourLeg("home2");
+    expect(peekTourLeg()).toBe("home2");
+    setTourLeg("editor2");
+    expect(peekTourLeg()).toBe("editor2");
+    clearTourLeg();
+    expect(peekTourLeg()).toBeNull();
   });
 });

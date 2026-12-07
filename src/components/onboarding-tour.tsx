@@ -3,14 +3,26 @@
 import { useEffect, useRef } from "react";
 import { driver, type Driver, type DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
-import { shouldAutoStartTour, markTourDone } from "@/lib/tour";
+import {
+  shouldAutoStartTour,
+  markTourDone,
+  setTourLeg,
+  peekTourLeg,
+  clearTourLeg,
+} from "@/lib/tour";
 import { createClient } from "@/lib/supabase/browser";
 
-// Actions the workspace tour needs the shell to perform (navigate sections,
-// open folders, switch assistant tab). Passed from WorkspaceShell, which
-// owns that state.
+// The single guest tour, in the user's order. It spans three pages
+// (workspace → editor → workspace → editor); progress crosses pages via a
+// localStorage leg flag (lib/tour.ts). Legs:
+//   (none)  → workspace steps 0–2 (welcome, Templates, open a template)
+//   editor1 → editor steps (Discover fields, Save, back to home)
+//   home2   → workspace steps (My Documents, open Contoh Jaya, Company Info
+//             Update, New from Template)
+//   editor2 → editor steps (autofill banner, finale)
+// Closing (✕/Esc) at any point completes the tour.
 export type TourActions = {
-  goToSection: (key: "documents" | "templates") => void;
+  goToSection: (key: "documents" | "templates" | "folders") => void;
   openAiTab: (tab: "info") => void;
 };
 
@@ -21,19 +33,18 @@ function stopActiveTour() {
   activeDriver = null;
 }
 
-// Coach-mode steps: the user performs the action on the highlighted element
-// and the tour advances on their click (advanceOn). Back still works, ✕
-// skips everything. Steps whose element is off-screen get the UI driven to
-// them via onHighlightStarted.
-export function startWorkspaceTour(actions: TourActions): void {
+export function startWorkspaceTour(
+  actions: TourActions,
+  leg: "start" | "home2" = "start",
+): void {
   stopActiveTour();
 
-  const steps: DriveStep[] = [
+  const startSteps: DriveStep[] = [
     {
       popover: {
-        title: "Welcome to DocEx Workspace 👋",
+        title: "Welcome to DocEx 👋",
         description:
-          "DocEx turns your company documents into living, reusable knowledge. You'll do it yourself in 5 mini-tasks — follow each instruction and the tour moves on when you act. ✕ skips anytime.",
+          "DocEx turns your company documents into living knowledge: it learns your company's facts from the files you store, then auto-fills them into new documents built from templates. Do each mini-task yourself — the tour advances when you act. ✕ skips anytime.",
         nextBtnText: "Start",
       },
     },
@@ -41,9 +52,9 @@ export function startWorkspaceTour(actions: TourActions): void {
       element: '[data-tour="templates-nav"]',
       advanceOn: "click",
       popover: {
-        title: "1 · Your first task",
+        title: "1 · Templates",
         description:
-          "Templates hold reusable document templates (like resi.docx) whose fields other documents reuse. <b>Click “Templates” in the sidebar to continue.</b>",
+          "Templates hold documents (like resi.docx) whose fields other documents reuse. <b>Click “Templates” in the sidebar to continue.</b>",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -54,19 +65,35 @@ export function startWorkspaceTour(actions: TourActions): void {
       waitForElement: 10000,
       onElementMissing: "stay",
       popover: {
-        title: "2 · Open a template in the editor",
+        title: "2 · Open a template",
         description:
-          "Here are your templates. <b>Double-click resi.docx (or any document)</b> — that opens it in the document editor, where the tour continues.",
+          "<b>Double-click resi.docx (or any template)</b> to open it in the editor — the tour continues there, where DocEx's AI discovers the fields.",
         showButtons: ["close"],
       },
     },
+  ];
+
+  const resumeSteps: DriveStep[] = [
     {
       element: '[data-tour="folders-nav"]',
       advanceOn: "click",
       popover: {
-        title: "3 · Company folders",
+        title: "5 · My Documents",
         description:
-          "Company folders (e.g. <b>Contoh Jaya</b>) hold all documents for one company. <b>Click “Folders” in the sidebar to continue.</b>",
+          "This section stores company information in folders — one folder per company. <b>Click “My Documents” in the sidebar to continue.</b>",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
+      },
+    },
+    {
+      element: '[data-tour="file-item"]',
+      advanceOn: "dblclick",
+      waitForElement: 10000,
+      onElementMissing: "stay",
+      popover: {
+        title: "6 · Open a company folder",
+        description:
+          "<b>Double-click the “Contoh Jaya” folder</b> — a company's latest information lives inside, extracted from its stored documents.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -75,9 +102,22 @@ export function startWorkspaceTour(actions: TourActions): void {
       element: '[data-tour="company-info"]',
       advanceOn: "click",
       popover: {
-        title: "4 · Company info",
+        title: "7 · Company Info",
         description:
-          "Open a company folder and this Company Info tab shows everything DocEx has learned about it. <b>Click the “Company Info” tab to continue.</b> Later, use <b>Update</b> there to re-read the folder and pull the latest info.",
+          "This tab shows everything DocEx has learned about the company via the Ilmu API. <b>Click the “Company Info” tab to continue.</b>",
+        showButtons: ["previous", "close"],
+        prevBtnText: "Back",
+      },
+    },
+    {
+      element: '[data-tour="update-btn"]',
+      advanceOn: "click",
+      waitForElement: 10000,
+      onElementMissing: "stay",
+      popover: {
+        title: "8 · Update the facts",
+        description:
+          "<b>Click “Update”</b> — DocEx re-reads the folder's documents and refreshes the company profile with the latest information.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -86,39 +126,43 @@ export function startWorkspaceTour(actions: TourActions): void {
       element: '[data-tour="create-new"]',
       advanceOn: "click",
       popover: {
-        title: "5 · Create from a template",
+        title: "9 · Create from a template",
         description:
-          "Last task: <b>click “Create New” to continue.</b> Then pick <b>New from Template</b> — DocEx fills each template field with the company's info, so the document writes itself.",
+          "Last task: <b>click “Create New” → “New from Template”</b>, pick <b>Residential Change</b>, and click <b>Create</b>. DocEx fills every field with the company's info — the tour continues in the editor.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
     },
-    {
-      popover: {
-        title: "That's the loop 🎉",
-        description:
-          "Templates define fields → company folders feed DocEx the facts → new documents apply them. Double-clicking resi.docx earlier opened the editor — the field tour lives there.",
-      },
-    },
   ];
+
+  const steps = leg === "home2" ? resumeSteps : startSteps;
 
   activeDriver = driver({
     allowClose: true,
     nextBtnText: "Next",
     prevBtnText: "Back",
-    doneBtnText: "Got it",
+    doneBtnText: "Continue",
     showProgress: true,
     steps,
-    onDestroyed: () => {
-      markTourDone("workspace");
+    onDestroyed: (_element, _step, opts) => {
       activeDriver = null;
+      if (opts.reason === "done") {
+        // Advanced past the last step of this leg — hand off to the next page.
+        if (leg === "start") setTourLeg("editor1");
+        if (leg === "home2") setTourLeg("editor2");
+      } else {
+        // Skipped (✕ / Esc) — the tour is over for good.
+        markTourDone();
+        clearTourLeg();
+      }
     },
-    onHighlightStarted: (element, step, options) => {
-      const index = options.index;
-      // Drive the UI so the spotlighted element exists/visible. Don't
-      // override sections the user has already navigated to themselves.
-      if (index === 1 || index === 3) actions.goToSection("templates");
-      if (index === 4) actions.openAiTab("info");
+    onHighlightStarted: (_element, _step, options) => {
+      const index = options.index ?? 0;
+      if (leg === "start" && index === 1) actions.goToSection("templates");
+      if (leg === "home2") {
+        if (index === 0) actions.goToSection("documents");
+        if (index === 2) actions.openAiTab("info");
+      }
     },
   });
   activeDriver.drive();
@@ -132,7 +176,10 @@ export function OnboardingTour(): null {
     void (async () => {
       const supabase = createClient();
       const { data } = await supabase.auth.getUser();
-      if (shouldAutoStartTour(data.user?.email, "workspace") && TourActionsContext.current) {
+      if (!shouldAutoStartTour(data.user?.email)) return;
+      if (peekTourLeg() === "home2") {
+        startWorkspaceTour(TourActionsContext.current!, "home2");
+      } else if (TourActionsContext.current) {
         startWorkspaceTour(TourActionsContext.current);
       }
     })();
@@ -140,7 +187,8 @@ export function OnboardingTour(): null {
   return null;
 }
 
-// Set by WorkspaceShell on render; consumed by the auto-start effect above.
+// Set by WorkspaceShell on render; consumed by the auto-start effect above
+// and the Settings replay button.
 export const TourActionsContext: { current: TourActions | null } = {
   current: null,
 };

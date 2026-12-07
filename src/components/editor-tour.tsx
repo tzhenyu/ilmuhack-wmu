@@ -3,31 +3,32 @@
 import { useEffect, useRef } from "react";
 import { driver, type DriveStep, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
-import { shouldAutoStartTour, markTourDone } from "@/lib/tour";
+import { getTourLeg, setTourLeg, markTourDone, clearTourLeg } from "@/lib/tour";
 
-// Second leg of the guest tour: field workflow inside the template editor.
-// Coach mode — the user performs each action on the highlighted element and
-// the tour advances on their click. ✕ skips; Back retraces.
+// Editor legs of the single guest tour. Mounted in the editor; starts only
+// when the workspace leg handed off (leg flag) and the doc is ready.
+//   editor1 — template editor: Discover fields → Save → back to home
+//   editor2 — created doc: autofill banner → finale
 export function EditorTour({ isTemplate }: { isTemplate: boolean }): null {
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     void (async () => {
-      const { createClient } = await import("@/lib/supabase/browser");
-      const { data } = await createClient().auth.getUser();
-      if (isTemplate && shouldAutoStartTour(data.user?.email, "editor")) {
-        // Wait for the doc + field panel to be ready before spotlighting.
-        const wait = setInterval(() => {
-          if (document.querySelector('[data-tour="field-panel"]')) {
-            clearInterval(wait);
-            startEditorTour();
-          }
-        }, 500);
-        // ponytail: 30s ceiling; if the doc never loads, the tour just
-        // doesn't start — acceptable for a guest nicety.
-        setTimeout(() => clearInterval(wait), 30000);
-      }
+      // Wait for the doc + field panel to be ready before spotlighting
+      // (same pattern as before, 30s ceiling — a nicety, not a guarantee).
+      const wait = setInterval(() => {
+        if (!document.querySelector('[data-tour="field-panel"]')) return;
+        clearInterval(wait);
+        // Consume the leg at start so a refresh doesn't restart this leg.
+        const leg = getTourLeg();
+        if (!leg) return;
+        if (leg === "editor1") startEditorTour("editor1", isTemplate);
+        if (leg === "editor2") startEditorTour("editor2", isTemplate);
+      }, 500);
+      // ponytail: 30s ceiling; if the doc never loads, the tour hand-off
+      // just doesn't happen — acceptable for a guest nicety.
+      setTimeout(() => clearInterval(wait), 30000);
     })();
   }, [isTemplate]);
   return null;
@@ -35,16 +36,21 @@ export function EditorTour({ isTemplate }: { isTemplate: boolean }): null {
 
 let activeDriver: Driver | null = null;
 
-export function startEditorTour(): void {
+function startEditorTour(
+  leg: "editor1" | "editor2",
+  isTemplate: boolean,
+): void {
   if (activeDriver?.isActive()) activeDriver.destroy();
-  const steps: DriveStep[] = [
+  if (leg === "editor1" && !isTemplate) return;
+
+  const templateSteps: DriveStep[] = [
     {
       element: '[data-tour="discover-fields"]',
       advanceOn: "click",
       popover: {
-        title: "Make the fields",
+        title: "3 · Discover the fields",
         description:
-          "This template defines fields other documents reuse. <b>Click “Discover fields”</b> and DocEx's AI scans the document for key/value pairs and turns them into fields.",
+          "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
@@ -53,53 +59,82 @@ export function startEditorTour(): void {
       element: '[data-tour="show-fields"]',
       advanceOn: "click",
       popover: {
-        title: "See them on the page",
+        title: "4 · Adjust the selection",
         description:
-          "<b>Click the eye icon to toggle field boxes</b> — each field is highlighted on the document with its label chip, so you see exactly what gets filled.",
+          "<b>Click the eye icon to toggle field boxes</b> — each discovered field is highlighted on the document. You can also select text in the document to add a field, and rename or delete fields in the panel.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
     },
     {
-      element: '[data-tour="edit-fields"]',
+      element: '[data-tour="save-btn"]',
       advanceOn: "click",
       popover: {
-        title: "Rename a field",
+        title: "5 · Save the template",
         description:
-          "<b>Click “Edit”</b> — field names become editable inputs in the panel. Type a new name and click away. (You can also select text in the document to make a brand-new field.)",
+          "<b>Click “Save”</b> to keep the template with its discovered fields.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
     },
     {
-      element: '[data-tour="delete-field"]',
+      element: '[data-tour="home-link"]',
       advanceOn: "click",
       popover: {
-        title: "Remove one",
+        title: "6 · Back to home",
         description:
-          "<b>Click the trash icon on the first field</b> to delete it — the text stays in the document, only the field goes.",
+          "Saved! <b>Click the home icon</b> (top-left) to return to the workspace — the tour continues there.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
-      },
-    },
-    {
-      popover: {
-        title: "Templates done ✅",
-        description:
-          "You can create, discover, edit, and delete fields. Next: open a company folder in the workspace and hit <b>Update</b>, then create a document from this template and watch DocEx apply the fields.",
       },
     },
   ];
+
+  const createdSteps: DriveStep[] = [
+    {
+      element: '[data-tour="autofill-banner"]',
+      waitForElement: 10000,
+      skipMissingElement: true,
+      popover: {
+        title: "10 · Auto-filled for you",
+        description:
+          "The right-side panel shows the fields DocEx detected in the document and filled automatically from the company's information. Click any field to review or override the value.",
+        doneBtnText: "Finish",
+      },
+    },
+    {
+      popover: {
+        title: "You're done! 🎉",
+        description:
+          "You've seen the whole loop: templates define fields → company folders feed the facts → new documents fill themselves. <b>Upload your own files and test it for yourself</b> — enjoy DocEx!",
+        doneBtnText: "Enjoy!",
+      },
+    },
+  ];
+
+  const steps = leg === "editor1" ? templateSteps : createdSteps;
+
   activeDriver = driver({
     allowClose: true,
     nextBtnText: "Next",
     prevBtnText: "Back",
-    doneBtnText: "Got it",
+    doneBtnText: "Enjoy!",
     showProgress: true,
     steps,
-    onDestroyed: () => {
-      markTourDone("editor");
+    onDestroyed: (_element, _step, opts) => {
       activeDriver = null;
+      if (opts.reason === "done") {
+        if (leg === "editor1") setTourLeg("home2");
+        else {
+          // editor2 finished — tour complete; consume the leg.
+          markTourDone();
+          clearTourLeg();
+        }
+      } else {
+        // Skipped (✕ / Esc) — the tour is over for good; consume the leg.
+        markTourDone();
+        clearTourLeg();
+      }
     },
   });
   activeDriver.drive();

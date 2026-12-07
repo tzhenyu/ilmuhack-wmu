@@ -1366,6 +1366,7 @@ export function WorkspaceShell() {
                       : "hover:bg-muted",
                   )}
                   onClick={() => setSelectedTemplate(template)}
+                  data-tour="template-option"
                 >
                   <Star className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">{template.name}</span>
@@ -1392,6 +1393,7 @@ export function WorkspaceShell() {
               size="sm"
               onClick={handleCreateFromTemplate}
               disabled={!selectedTemplate || creatingFromTemplate}
+              data-tour="template-create"
             >
               {creatingFromTemplate ? "Creating…" : "Create"}
             </Button>

@@ -1400,6 +1400,7 @@ export default function DriveEditor({
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/"
+            data-tour="home-link"
             className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-muted"
             title="Back to home"
           >
@@ -1464,6 +1465,7 @@ export default function DriveEditor({
             variant={dirty || saving ? "default" : "ghost"}
             onClick={handleSave}
             disabled={status !== "ready" || saving}
+            data-tour="save-btn"
             className="rounded-full px-4"
           >
             {saving ? "Saving…" : dirty ? "Save" : "Saved"}
@@ -1520,6 +1522,21 @@ export default function DriveEditor({
             data-tour="field-panel"
             className="flex w-80 shrink-0 flex-col gap-4 border-l bg-muted/30 px-4 py-4"
           >
+            {/* Tour step 10: shown when the one-pass autofill filled fields
+                on open — tells the guest the fields were auto-detected. */}
+            {fieldNotice?.startsWith("Filled ") && (
+              <div
+                data-tour="autofill-banner"
+                className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400"
+              >
+                <Sparkles className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Fields were <b>automatically detected</b> in the document and
+                  filled with the company&apos;s information. Review each field
+                  below, or click “Fill all” to fill again.
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 <Sparkles className="size-4" />

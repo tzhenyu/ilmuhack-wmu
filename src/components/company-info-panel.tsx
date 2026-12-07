@@ -178,6 +178,7 @@ export function CompanyInfoPanel({
               className="h-6 px-2 text-xs"
               onClick={onExtract}
               disabled={extracting}
+              data-tour="update-btn"
               title="Extract company profile facts from this folder's files"
             >
               <Sparkles className="size-3 text-[oklch(0.567_0.173_359.7)]" />
