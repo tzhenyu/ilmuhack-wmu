@@ -666,6 +666,28 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
 
       const { applied, notFound, lineTags } = await applyPlaceholderFields(doc, suggested);
       for (const [tag, line] of lineTags) links.set(tag, line);
+      // Existing line controls (wrapped by an earlier discovery) are never
+      // re-created — overlapsExisting skips them, so lineTags has no entry.
+      // Map them to the matching suggested block's lines by base name, or
+      // their chips would lose suggestions on every re-discovery.
+      const listed = await doc.contentControls.list();
+      const listedItems: Array<Record<string, any>> = Array.isArray(listed)
+        ? listed
+        : (listed?.items ?? []);
+      for (const item of listedItems) {
+        const tag = item.properties?.tag ?? "";
+        const m = tag.match(/^(.*?)(?:_block)?_line_(\d+)$/);
+        if (!m) continue;
+        const block = suggested.find(
+          (f) => f.tag === m[1] && (f.patterns?.[0]?.includes("\n") ?? false),
+        );
+        const lines = (block?.patterns?.[0] ?? "")
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const line = lines[Number(m[2]) - 1];
+        if (line) links.set(tag, line);
+      }
       await refreshFields();
       markDirty();
       const parts = [`Applied ${applied} field${applied === 1 ? "" : "s"}`];
