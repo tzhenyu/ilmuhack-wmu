@@ -181,7 +181,7 @@ export function CompanyInfoPanel({
               title="Extract company profile facts from this folder's files"
             >
               <Sparkles className="size-3 text-[oklch(0.567_0.173_359.7)]" />
-              {extracting ? "Extracting…" : "Extract"}
+              {extracting ? "Updating…" : "Update"}
             </Button>
           )}
         </div>
@@ -191,7 +191,7 @@ export function CompanyInfoPanel({
         {error && <p className="text-xs text-destructive">{error}</p>}
         {!loading && !error && !profile && (
           <p className="text-xs text-muted-foreground">
-            No profile yet. Use “Extract Profile” after opening this folder.
+            No profile yet. Use “Update” after opening this folder.
           </p>
         )}
         {!loading && !error && profile && (
