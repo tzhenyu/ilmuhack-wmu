@@ -1592,6 +1592,7 @@ export function WorkspaceShell() {
                 dropTarget={dropTargetId === file.id}
                 editable={activeSection !== "templates"}
                 renamable={activeSection === "templates"}
+                deletable={activeSection === "templates"}
                 renaming={renamingId === file.id}
                 deleting={deletingId === file.id}
                 onOpen={() => (file.isFolder ? openFolder(file) : openFile(file))}
@@ -1635,6 +1636,7 @@ export function WorkspaceShell() {
                     starred={starred.includes(file.id)}
                     editable={activeSection !== "templates"}
                     renamable={activeSection === "templates"}
+                    deletable={activeSection === "templates"}
                     onOpen={() => (file.isFolder ? openFolder(file) : openFile(file))}
                     onOpenEditor={() => file.isFolder ? openFolder(file) : isPdf(file) ? openFile(file) : openFile(file, true)}
                     onToggleStar={() => toggleStar(file)}
@@ -1695,6 +1697,7 @@ function FileRow({
   dropTarget,
   editable,
   renamable,
+  deletable,
   onOpen,
   onOpenEditor,
   onToggleStar,
@@ -1715,6 +1718,7 @@ function FileRow({
   dropTarget: boolean;
   editable: boolean;
   renamable?: boolean;
+  deletable?: boolean;
   renaming?: boolean;
   deleting?: boolean;
   onDragStart?: (event: React.DragEvent) => void;
@@ -1803,7 +1807,7 @@ function FileRow({
             <Star className={cn(starred && "fill-current")} />
             {starred ? "Unstar" : "Star"}
           </MenuItem>
-          {editable && (
+          {(editable || deletable) && (
             <>
               <MenuSeparator />
               <MenuItem onClick={onDelete} className="text-destructive data-disabled:text-destructive/50">
@@ -1826,6 +1830,7 @@ function FileCard({
   starred,
   editable,
   renamable,
+  deletable,
   onOpen,
   onOpenEditor,
   onToggleStar,
@@ -1841,6 +1846,7 @@ function FileCard({
   starred: boolean;
   editable: boolean;
   renamable?: boolean;
+  deletable?: boolean;
 }) {
   return (
     <div
@@ -1890,7 +1896,7 @@ function FileCard({
             <Star className={cn(starred && "fill-current")} />
             {starred ? "Unstar" : "Star"}
           </MenuItem>
-          {editable && (
+          {(editable || deletable) && (
             <>
               <MenuSeparator />
               <MenuItem onClick={onDelete} className="text-destructive">
