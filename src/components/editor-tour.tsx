@@ -109,7 +109,10 @@ function startEditorTour(
       advanceOn: "click",
       // Arm the handoff as soon as this step shows — page unload on the
       // anchor click must not be able to lose it.
-      onHighlightStarted: () => setTourLeg("home2"),
+      onHighlightStarted: () => {
+        console.log("[tour] home-link step shown; arming home2 leg");
+        setTourLeg("home2");
+      },
       popover: {
         title: "6 · Back to home",
         description:
@@ -162,6 +165,7 @@ function startEditorTour(
       panelResizeObserver.observe(panel);
     },
     onDestroyed: (_element, _step, opts) => {
+      console.log("[tour] editor tour destroyed, leg:", leg, "reason:", opts.reason);
       activeDriver = null;
       if (opts.reason === "done") {
         if (leg === "editor1") setTourLeg("home2");

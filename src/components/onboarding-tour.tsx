@@ -207,6 +207,7 @@ export function OnboardingTour(): null {
     const poll = setInterval(() => {
       void (async () => {
         const leg = peekTourLeg();
+        console.log("[tour] workspace poll, leg:", leg);
         if (!leg) {
           // No handoff pending. Start from the top only once, and only
           // if this is a fresh tour.
@@ -221,9 +222,11 @@ export function OnboardingTour(): null {
         if (leg !== "home2") return; // editor legs belong to the editor page
         const supabase = createClient();
         const { data } = await supabase.auth.getUser();
+        console.log("[tour] home2 resume auth:", data.user?.email ?? "(no session yet)");
         if (!data.user?.email) return; // session still restoring — keep polling
         if (!shouldAutoStartTour(data.user.email)) {
           clearInterval(poll);
+          console.log("[tour] auto-start blocked (done/skipped flag)");
           return;
         }
         clearInterval(poll);
