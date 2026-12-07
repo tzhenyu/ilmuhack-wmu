@@ -1668,7 +1668,7 @@ export function WorkspaceShell() {
       />
       {aiPanelOpen && <button type="button" aria-label="Close assistant overlay" onClick={() => setAiPanelOpen(false)} className="fixed inset-0 z-40 bg-black/40 xl:hidden" />}
       <aside data-tour="ai-panel" className={cn("ilmu-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
-        <div className="mb-3 flex items-center gap-3"><div className="ilmu-logo"><Sparkles className="size-5" /></div><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-primary">ILMU Assistant</h2><p className="text-[11px] text-muted-foreground">AI conversation workspace</p></div><Button variant="ghost" size="icon-sm" onClick={() => setAiPanelOpen(false)} aria-label="Close AI panel"><X /></Button></div>
+        <div className="mb-3 flex items-center justify-end"><Button variant="ghost" size="icon-sm" onClick={() => setAiPanelOpen(false)} aria-label="Close panel"><X /></Button></div>
         <AiPanelTabs company={activeSection === "templates" ? null : (subfolder?.id ?? null)} previewFile={previewFile} tab={assistantTab} setTab={setAssistantTab} onExtract={subfolder && activeSection !== "templates" ? handleExtractProfile : undefined} extracting={extracting} />
       </aside>
 
