@@ -842,7 +842,15 @@ export default function DriveEditor({
         at: target,
       });
       if (receipt && receipt.success === false) {
-        setPopupError("This selection can't become a field (try plain text).");
+        // Surface the engine's rejection reason instead of a generic message
+        // ('text-range-in-sdt' etc. explain WHY the selection is unfillable).
+        const reason =
+          (receipt.failure?.details as { reason?: string } | undefined)?.reason ??
+          receipt.failure?.message ??
+          "unknown";
+        setPopupError(
+          `This selection can't become a field (reason: ${reason}). Select a simpler span of plain text.`,
+        );
         return;
       }
       setPopup(null);
