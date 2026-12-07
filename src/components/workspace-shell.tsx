@@ -1763,8 +1763,14 @@ function FileRow({
       </button>
       <span className="truncate text-muted-foreground">{file.isFolder ? "—" : formatSize(file.size)}</span>
       <span className="truncate text-muted-foreground">{formatDate(file.modifiedTime)}</span>
-      <span className="truncate text-muted-foreground">
-        {file.isFolder ? "Folder" : file.origin === "generated" ? "Generated" : "Document"}
+      <span className="truncate">
+        {file.isFolder ? (
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Folder</span>
+        ) : file.origin === "generated" ? (
+          <span className="rounded-full bg-[#C23E73]/10 px-2 py-0.5 text-xs font-semibold text-[#C23E73]">Generated</span>
+        ) : (
+          <span className="rounded-full bg-[#52366F]/10 px-2 py-0.5 text-xs font-semibold text-[#52366F]">Document</span>
+        )}
       </span>
       <div onClick={(event) => event.stopPropagation()}>
         <MenuDropdownButton          label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
