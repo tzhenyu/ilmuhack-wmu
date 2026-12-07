@@ -1471,7 +1471,7 @@ export function WorkspaceShell() {
                 </button>
               </div>
               {subfolder && activeSection !== "templates" && (
-                <Button variant="outline" size="sm" onClick={openTemplateDialog}>
+                <Button variant="outline" size="sm" onClick={openTemplateDialog} data-tour="new-from-template">
                   <Star /><span className="hidden sm:inline">New from Template</span>
                 </Button>
               )}

@@ -144,12 +144,16 @@ export function startWorkspaceTour(
       },
     },
     {
-      element: '[data-tour="create-new"]',
+      // The toolbar's "New from Template" button inside the opened folder
+      // (not the sidebar Create New dropdown).
+      element: '[data-tour="new-from-template"]',
       advanceOn: "click",
+      waitForElement: 10000,
+      onElementMissing: "stay",
       popover: {
         title: "9 · Create from a template",
         description:
-          "Last task: <b>click “Create New” → “New from Template”</b>, pick <b>Residential Change</b>, and click <b>Create</b>. DocEx fills every field with the company's info — the tour continues in the editor.",
+          "<b>Click “New from Template”</b>, pick <b>Residential Change</b>, and click <b>Create</b>. DocEx fills every field with the company's info — the tour continues in the editor.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
