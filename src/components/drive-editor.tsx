@@ -173,6 +173,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     dirtyRef.current = true;
     setDirty(true);
     scheduleAutosave();
+    // Live sidebar sync: pills mirror the document text as it changes.
+    // Debounced — onEditorUpdate fires per keystroke, refreshFields is a
+    // full contentControls.list() round-trip.
+    if (pillSyncTimerRef.current) clearTimeout(pillSyncTimerRef.current);
+    pillSyncTimerRef.current = setTimeout(() => void refreshFields(), 500);
   }, [scheduleAutosave]);
 
   // Flush pending edits when the tab is hidden or closed (best effort —
@@ -447,6 +452,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // Discovery-time profile links (tag → company_profiles value), kept in a
   // ref so refreshFields can overlay them onto the listed fields.
   const linkedValuesRef = useRef<Map<string, string>>(new Map());
+  const pillSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshFields = useCallback(async () => {
     const doc = superdocRef.current?.activeEditor?.doc;
