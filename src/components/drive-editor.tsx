@@ -1587,7 +1587,7 @@ export default function DriveEditor({
                   onClick={() => void handleDiscoverFields()}
                   data-tour="discover-fields"
                   disabled={status !== "ready" || discoverBusy}
-                  className="gap-1.5 rounded-full"
+                  className="w-full justify-center gap-1.5 rounded-full"
                   title="Let the AI discover whatever form fields this document asks for (key/value pairs) and turn them into template fields"
                 >
                   <Sparkles className="size-3.5" />
