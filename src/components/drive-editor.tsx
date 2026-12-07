@@ -332,8 +332,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && pillRef.current?.contains(target)) return;
-      const chip = target?.closest?.(".ts-sdt-label");
-      const sdt = chip?.closest?.(".ts-sdt") as HTMLElement | null;
+      const chip = target?.closest?.(".ts-sdt-label, .ts-sdt-blabel");
+      const sdt = chip?.closest?.(".ts-sdt, .ts-para") as HTMLElement | null;
       if (!chip || !sdt) return;
       event.preventDefault();
       event.stopPropagation();
@@ -1224,33 +1224,34 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   return (
     <div className="flex h-full flex-col bg-background">
       {/* Docs-style header: doc icon, title, status, save */}
-      <header className="flex items-center justify-between gap-4 px-4 pt-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex items-center justify-between gap-4 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-muted"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-muted"
             title="Back to home"
           >
             <FileText className="size-5 text-primary" />
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-lg leading-6 text-foreground">
-                {docName}
-              </span>
-              {status === "loading" && (
-                <span className="text-xs text-muted-foreground">Opening…</span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="block truncate text-base font-semibold leading-5 text-foreground">
+              {docName}
+            </span>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {saving ? (
                 <span>Saving…</span>
               ) : dirty ? (
-                <span>Autosaving in a moment…</span>
+                <span>Unsaved changes</span>
               ) : savedAt ? (
-                <span>Saved {savedAt}</span>
+                <>
+                  <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
+                  <span>Saved {savedAt}</span>
+                </>
               ) : (
-                <span>All changes saved</span>
+                <>
+                  <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
+                  <span>All changes saved</span>
+                </>
               )}
               {error && (
                 <span className="truncate text-destructive" title={error}>
@@ -1262,16 +1263,17 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         </div>
         <Button
           size="sm"
+          variant={dirty || saving ? "default" : "ghost"}
           onClick={handleSave}
           disabled={status !== "ready" || saving}
-          className="rounded-full px-5"
+          className="rounded-full px-4"
         >
           {saving ? "Saving…" : dirty ? "Save" : "Saved"}
         </Button>
       </header>
 
-      {/* Full-width toolbar row: SuperDoc tools + save */}
-      <div className="flex items-center gap-2 border-y bg-muted/40 py-1">
+      {/* Full-width toolbar row: SuperDoc tools */}
+      <div className="flex items-center border-y bg-muted/40">
         <div
           ref={toolbarRef}
           className="superdoc-toolbar min-w-0 flex-1"
