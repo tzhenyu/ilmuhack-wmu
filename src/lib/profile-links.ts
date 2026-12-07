@@ -25,11 +25,17 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 // jsonb objects (addresses) flatten to their string subfields joined by ", "
-// so a template fill never pastes "[object Object]".
+// so a template fill never pastes "[object Object]". Address facts are
+// stored as arrays of printed LINES — those join with real newlines so
+// template line tags can map 1:1 to address lines.
 function flattenValue(v: unknown): string | null {
   if (v == null) return null;
   if (typeof v === "string") return v.trim() === "" ? null : v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) {
+    const lines = v.filter((s): s is string => typeof s === "string" && s.trim() !== "");
+    return lines.length ? lines.join("\n") : null;
+  }
   if (isRecord(v)) {
     const parts = Object.values(v)
       .filter((s): s is string => typeof s === "string" && s.trim() !== "");

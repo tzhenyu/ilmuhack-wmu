@@ -74,16 +74,16 @@ export const extractionSchema = z.object({
   ),
   registered_address: fact(
     z
-      .string()
+      .array(z.string())
       .describe(
-        "The REGISTERED office address (the one registered with the registrar). Not the business/operating address, not an auditor's or officer's address.",
+        "The REGISTERED office address (the one registered with the registrar) as an array of LINES exactly as the document prints them, one string per printed line (street, building, locality, postcode/town/state), e.g. [\"NO. 21 TAMAN CONTOH JAYA\", \"JALAN CONTOH 5\", \"97000 BINTULU, SARAWAK.\"]. Not the business/operating address, not an auditor's or officer's address.",
       ),
   ),
   business_address: fact(
     z
-      .string()
+      .array(z.string())
       .describe(
-        "The principal/BUSINESS (operating) address. Only when the document distinguishes it from the registered address; otherwise null.",
+        "The principal/BUSINESS (operating) address as an array of LINES exactly as printed, same shape as registered_address. Only when the document distinguishes it from the registered address; otherwise null.",
       ),
   ),
   place_of_incorporation: fact(
