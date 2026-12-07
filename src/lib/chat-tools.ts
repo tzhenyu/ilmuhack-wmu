@@ -51,14 +51,17 @@ export type TemplateField = {
   profileValue: string | null;
 };
 
-/** Fillable fields for a template, via the existing discovery route (same-origin, cookie-carried). */
-export async function templateFields(origin: string, templatePath: string): Promise<TemplateField[]> {
+/** Fillable fields for a template, via the existing discovery route (cookie-carried). */
+export async function templateFields(cookie: string | null, templatePath: string): Promise<TemplateField[]> {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error("Sign in to use the chat tools.");
-  const res = await fetch(`${origin}/api/templates/discover-fields`, {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/templates/discover-fields`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
     body: JSON.stringify({ id: templatePath }),
   });
   if (!res.ok) {
