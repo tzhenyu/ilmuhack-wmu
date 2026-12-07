@@ -6,12 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { createClient } from "@/lib/supabase/browser";
-import { ChatDemo } from "@/components/chat-demo";
-import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
 import { OnboardingTour, startWorkspaceTour, TourActionsContext } from "@/components/onboarding-tour";
 import { FilePreviewPanel } from "@/components/file-preview-panel";
-import { NotificationBell } from "@/components/notification-bell";
 import { isPdf, warmPreviews } from "@/lib/preview-cache";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -190,7 +187,7 @@ export function WorkspaceShell() {
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState(32);
-  const [assistantTab, setAssistantTab] = useState("chat");
+  const [assistantTab, setAssistantTab] = useState("info");
   const [fileFilter, setFileFilter] = useState("all");
   const [storageOpen, setStorageOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -798,14 +795,12 @@ export function WorkspaceShell() {
       void mutateGlobal(
         (key) =>
           typeof key === "string" &&
-          (key.startsWith("/api/company-profiles?company=") || key.startsWith("/api/company-changes")),
+          (key.startsWith("/api/company-profiles?company=")),
         undefined,
         { revalidate: true },
       );
       toast.success(
-        `Profile extraction done: ${data.processed} file(s) processed for "${company}"` +
-          (typeof data.changesDetected === "number" ? `, ${data.changesDetected} change(s) detected.` : "."),
-      );
+        `Profile extraction done: ${data.processed} file(s) processed for "${company}".`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Profile extraction failed");
     } finally {
@@ -1423,7 +1418,7 @@ export function WorkspaceShell() {
               {subfolder && <span className="flex items-center gap-1 font-medium text-primary"><ChevronRight className="size-3"/>{subfolder.name}</span>}
             </nav>
           </div>
-          <div className="flex items-center gap-2"><NotificationBell /><Button variant="outline" size="sm" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen}><Sparkles /> <span className="hidden sm:inline">Assistant</span></Button></div>
+          <div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen}><Sparkles /> <span className="hidden sm:inline">Assistant</span></Button></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="ilmu-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
@@ -1951,15 +1946,11 @@ function AiPanelTabs({
       onValueChange={(value) => setTab(value as string)}
       className="flex min-h-0 flex-1 flex-col gap-3 pt-1"
     >
-      <TabsList className="ilmu-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-4">
+      <TabsList className="ilmu-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-3">
         <TabsTrigger value="info" data-tour="company-info">Company Info</TabsTrigger>
-        <TabsTrigger value="changes">Changes</TabsTrigger>
-        <TabsTrigger value="chat" data-tour="chat">Chat</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
       {tab === "info" && <CompanyInfoPanel company={company} onExtract={onExtract} extracting={extracting} />}
-      {tab === "changes" && <CompanyChangesPanel company={company} />}
-      <div className={cn("min-h-0 flex-1 flex-col", tab === "chat" ? "flex" : "hidden")}><ChatDemo /></div>
       {tab === "preview" && <FilePreviewPanel file={previewFile} />}
     </Tabs>
   );
