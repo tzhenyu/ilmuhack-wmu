@@ -126,6 +126,11 @@ function startEditorTour(
     doneBtnText: "Enjoy!",
     showProgress: true,
     steps,
+    // The right panel reflows after discovery (header + field list render),
+    // shifting the spotlighted button. Re-measure once the DOM settles.
+    onPopoverRender: () => {
+      setTimeout(() => activeDriver?.refresh(), 400);
+    },
     onDestroyed: (_element, _step, opts) => {
       activeDriver = null;
       if (opts.reason === "done") {
