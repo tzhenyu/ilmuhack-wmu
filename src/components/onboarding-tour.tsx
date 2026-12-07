@@ -200,25 +200,37 @@ export function OnboardingTour(): null {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void (async () => {
-      const supabase = createClient();
-      // One-shot getUser() can race the session restore right after a
-      // navigation; retry until it returns a user (10s ceiling).
-      const deadline = Date.now() + 10000;
-      let email: string | undefined;
-      while (Date.now() < deadline) {
+    // The editor hands off via a localStorage leg. Rather than one effect
+    // run (which loses to any timing race after navigation), poll briefly
+    // for the leg + auth to line up, then start the right tour leg.
+    const deadline = Date.now() + 15000;
+    const poll = setInterval(() => {
+      void (async () => {
+        const leg = peekTourLeg();
+        if (!leg) {
+          // No handoff pending. Start from the top only once, and only
+          // if this is a fresh tour.
+          clearInterval(poll);
+          const supabase = createClient();
+          const { data } = await supabase.auth.getUser();
+          if (shouldAutoStartTour(data.user?.email) && TourActionsContext.current) {
+            startWorkspaceTour(TourActionsContext.current);
+          }
+          return;
+        }
+        if (leg !== "home2") return; // editor legs belong to the editor page
+        const supabase = createClient();
         const { data } = await supabase.auth.getUser();
-        email = data.user?.email;
-        if (email) break;
-        await new Promise((r) => setTimeout(r, 500));
-      }
-      if (!shouldAutoStartTour(email)) return;
-      if (peekTourLeg() === "home2") {
+        if (!data.user?.email) return; // session still restoring — keep polling
+        if (!shouldAutoStartTour(data.user.email)) {
+          clearInterval(poll);
+          return;
+        }
+        clearInterval(poll);
         startWorkspaceTour(TourActionsContext.current!, "home2");
-      } else if (TourActionsContext.current) {
-        startWorkspaceTour(TourActionsContext.current);
-      }
-    })();
+      })();
+    }, 500);
+    setTimeout(() => clearInterval(poll), deadline);
   }, []);
   return null;
 }
