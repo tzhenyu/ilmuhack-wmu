@@ -103,6 +103,7 @@ export function startWorkspaceTour(
       advanceOn: "click",
       popover: {
         title: "7 · Company Info",
+        side: "left",
         description:
           "This tab shows everything DocEx has learned about the company via the Ilmu API. <b>Click the “Company Info” tab to continue.</b>",
         showButtons: ["previous", "close"],
@@ -116,6 +117,7 @@ export function startWorkspaceTour(
       onElementMissing: "stay",
       popover: {
         title: "8 · Update the facts",
+        side: "left",
         description:
           "<b>Click “Update”</b> — DocEx re-reads the folder's documents and refreshes the company profile with the latest information.",
         showButtons: ["previous", "close"],

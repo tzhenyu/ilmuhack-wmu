@@ -49,6 +49,8 @@ function startEditorTour(
       advanceOn: "click",
       popover: {
         title: "3 · Discover the fields",
+        // Narrow 320px panel: default placement covers the button.
+        side: "left",
         description:
           "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
         showButtons: ["previous", "close"],
@@ -60,6 +62,7 @@ function startEditorTour(
       advanceOn: "click",
       popover: {
         title: "4 · Adjust the selection",
+        side: "left",
         description:
           "<b>Click the eye icon to toggle field boxes</b> — each discovered field is highlighted on the document. You can also select text in the document to add a field, and rename or delete fields in the panel.",
         showButtons: ["previous", "close"],
@@ -71,6 +74,7 @@ function startEditorTour(
       advanceOn: "click",
       popover: {
         title: "5 · Save the template",
+        side: "left",
         description:
           "<b>Click “Save”</b> to keep the template with its discovered fields.",
         showButtons: ["previous", "close"],
@@ -97,6 +101,7 @@ function startEditorTour(
       skipMissingElement: true,
       popover: {
         title: "10 · Auto-filled for you",
+        side: "left",
         description:
           "The right-side panel shows the fields DocEx detected in the document and filled automatically from the company's information. Click any field to review or override the value.",
         doneBtnText: "Finish",
