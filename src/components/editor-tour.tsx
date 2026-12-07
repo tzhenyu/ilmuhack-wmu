@@ -46,9 +46,6 @@ function startEditorTour(
   if (leg === "editor1" && !isTemplate) return;
 
   const templateSteps: DriveStep[] = [
-    // After the click, discovery runs for a few seconds. When the document
-    // viewer shows the blue AI-labelled boxes, call moveNext(); wait until
-    // then instead of advancing on click.
     {
       element: '[data-tour="discover-fields"]',
       advanceOn: "click",
@@ -57,34 +54,9 @@ function startEditorTour(
         // Narrow 320px panel: default placement covers the button.
         side: "left",
         description:
-          "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields. The tour moves on when the fields appear.",
+          "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
-      },
-      // Discovery takes a few seconds; advance automatically once discovery
-      // finishes. Require seeing the button BUSY first ("Discovering…") —
-      // proof the user's click started a run — then idle again with field
-      // cards present. Pre-existing cards from an earlier run don't advance
-      // because the busy phase never happened.
-      onHighlightStarted: () => {
-        let sawBusy = false;
-        if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
-        fieldPoll = setInterval(() => {
-          const btn = document.querySelector<HTMLButtonElement>('[data-tour="discover-fields"]');
-          if (!btn) return;
-          if (btn.disabled || btn.textContent?.includes("Discovering")) {
-            sawBusy = true;
-            return;
-          }
-          if (!sawBusy || !document.querySelector('[data-tour="field-card"]')) return;
-          if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
-          activeDriver?.moveNext();
-        }, 500);
-        // ponytail: 90s ceiling — discovery either finished or failed by
-        // then; poll just stops and the user clicks Next manually.
-        setTimeout(() => {
-          if (fieldPoll) { clearInterval(fieldPoll); fieldPoll = null; }
-        }, 90000);
       },
     },
     {
