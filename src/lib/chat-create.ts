@@ -31,18 +31,24 @@ const PROPOSAL_OPEN = "<<<PROPOSAL";
 const PROPOSAL_CLOSE = ">>>PROPOSAL";
 
 /**
- * Extract a trailing proposal block from assistant text and parse it.
- * Returns { text, proposal } or null when no complete proposal is present.
- * Tolerates a missing closing marker (stream cutoff).
+ * Extract the first proposal block from assistant text and parse it. The
+ * model sometimes closes the block with a repeat of the open marker, so
+ * either `>>>PROPOSAL` or a second `<<<PROPOSAL` ends the block; a missing
+ * closer (stream cutoff) is tolerated too. Returns { text, proposal } or
+ * null when no parseable proposal is present.
  */
 export function parseProposal(
   text: string,
 ): { text: string; proposal: ProposalData } | null {
-  const openIdx = text.lastIndexOf(PROPOSAL_OPEN);
+  const openIdx = text.indexOf(PROPOSAL_OPEN);
   if (openIdx === -1) return null;
   const closeIdx = text.indexOf(PROPOSAL_CLOSE, openIdx);
+  const repeatIdx = text.indexOf(PROPOSAL_OPEN, openIdx + PROPOSAL_OPEN.length);
+  // The block ends at whichever marker comes first (or not at all).
+  const endIdx =
+    closeIdx === -1 ? repeatIdx : repeatIdx === -1 ? closeIdx : Math.min(closeIdx, repeatIdx);
   const jsonPart = text
-    .slice(openIdx + PROPOSAL_OPEN.length, closeIdx === -1 ? undefined : closeIdx)
+    .slice(openIdx + PROPOSAL_OPEN.length, endIdx === -1 ? undefined : endIdx)
     .trim();
   const before = text.slice(0, openIdx).trimEnd();
   try {

@@ -66,4 +66,21 @@ describe("parseProposal", () => {
     expect(text).toBe("Hi");
     expect(proposal?.docName).toBe("D");
   });
+
+  it("treats a repeated <<<PROPOSAL as the closing marker", () => {
+    const { text, proposal } = parseProposal(`Hi
+<<<PROPOSAL
+{"templatePath":"template/r.docx","folderPath":"F","docName":"D","fieldValues":{},"unresolved":[]}
+<<<PROPOSAL`)!;
+    expect(text).toBe("Hi");
+    expect(proposal?.docName).toBe("D");
+  });
+
+  it("extracts the first block when text follows the close marker", () => {
+    const { proposal } = parseProposal(`<<<PROPOSAL
+{"templatePath":"template/r.docx","folderPath":"F","docName":"D","fieldValues":{},"unresolved":[]}
+>>>PROPOSAL
+Hope that helps!`)!;
+    expect(proposal?.docName).toBe("D");
+  });
 });
