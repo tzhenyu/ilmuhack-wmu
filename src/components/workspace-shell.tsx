@@ -58,6 +58,7 @@ import {
   History,
   LayoutList,
   Pencil,
+  PanelRight,
   Plus,
   Search,
   Sparkles,
@@ -1422,7 +1423,7 @@ export function WorkspaceShell() {
               {subfolder && <span className="flex items-center gap-1 font-medium text-primary"><ChevronRight className="size-3"/>{subfolder.name}</span>}
             </nav>
           </div>
-          <div className="flex items-center gap-2"></div>
+          <div className="flex items-center gap-2"><Button variant="outline" size="icon" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen} aria-label="Toggle assistant panel" title="ILMU Assistant"><PanelRight className={cn("size-4", aiPanelOpen && "text-primary")} /></Button></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="ilmu-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
