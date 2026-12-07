@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const listMock = vi.fn();
-const authUser = vi.fn(async () => ({ data: { user: { id: "u1" } } }));
+const authUser = vi.fn(async (): Promise<{ data: { user: { id: string } | null } }> => ({
+  data: { user: { id: "u1" } },
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
