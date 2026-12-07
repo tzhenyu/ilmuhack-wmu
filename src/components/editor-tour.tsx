@@ -58,11 +58,11 @@ function startEditorTour(
           "You can let AI auto-discover which fields this template might use. <b>Click “Discover fields”</b> — DocEx scans the document and turns key/value pairs into template fields.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
-      },
-      onNextClick: () => {
-        // Guard: only advance once discovery has actually rendered fields.
-        if (!document.querySelector('[data-tour="show-fields"]')) return;
-        activeDriver?.moveNext();
+        onNextClick: () => {
+          // Guard: only advance once discovery has actually rendered fields.
+          if (!document.querySelector('[data-tour="show-fields"]')) return;
+          activeDriver?.moveNext();
+        },
       },
     },
     {
