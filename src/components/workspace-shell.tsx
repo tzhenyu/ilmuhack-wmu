@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { ChatDemo } from "@/components/chat-demo";
 import { CompanyChangesPanel } from "@/components/company-changes-panel";
 import { CompanyInfoPanel } from "@/components/company-info-panel";
-import { OnboardingTour, startOnboardingTour } from "@/components/onboarding-tour";
+import { OnboardingTour, startWorkspaceTour, TourActionsContext } from "@/components/onboarding-tour";
 import { FilePreviewPanel } from "@/components/file-preview-panel";
 import { NotificationBell } from "@/components/notification-bell";
 import { isPdf, warmPreviews } from "@/lib/preview-cache";
@@ -903,6 +903,22 @@ export function WorkspaceShell() {
 
   return (
     <div className="ilmu-workspace flex min-h-0 flex-1 overflow-hidden">
+      {/* Tour actions: assigned each render so the auto-start effect (and the
+          Settings replay button) always see live setters. */}
+      {(() => {
+        TourActionsContext.current = {
+          goToSection: (key) => {
+            setActiveSection(key);
+            setSubfolder(null);
+            setFolderPath([]);
+          },
+          openAiTab: (tab) => {
+            setAssistantTab(tab);
+            setAiPanelOpen(true);
+          },
+        };
+        return null;
+      })()}
       <OnboardingTour />
       {/* ============ Sidebar ============ */}
       <aside
@@ -943,7 +959,7 @@ export function WorkspaceShell() {
         )}
         {/* Create New dropdown */}
         <MenuDropdownButton
-          data-tour="new-folder"
+          data-tour="create-new"
           label={
             <>
               <Plus />
@@ -1018,6 +1034,7 @@ export function WorkspaceShell() {
                     key={section.key}
                     type="button"
                     title={section.hint}
+                    data-tour={section.key === "documents" ? "documents-nav" : undefined}
                     onClick={() => {
                       setActiveSection(section.key);
                       setSubfolder(null);
@@ -1048,6 +1065,7 @@ export function WorkspaceShell() {
                     key={section.key}
                     type="button"
                     title={section.hint}
+                    data-tour={section.key === "templates" ? "templates-nav" : section.key === "folders" ? "folders-nav" : undefined}
                     onClick={() => {
                       setActiveSection(section.key);
                       setSubfolder(null);
@@ -1115,7 +1133,7 @@ export function WorkspaceShell() {
         <DialogContent><DialogHeader><DialogTitle>Create document</DialogTitle><DialogDescription>Start a new Word document in this folder.</DialogDescription></DialogHeader><Input autoFocus placeholder="Document name" value={documentName} onChange={event => setDocumentName(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && documentName.trim() && !creating) void handleCreate("file",documentName); }}/><DialogFooter><Button variant="outline" onClick={() => setDocumentOpen(false)}>Cancel</Button><Button disabled={!documentName.trim() || !!creating} onClick={() => handleCreate("file",documentName)}>{creating ? "Creating…" : "Create document"}</Button></DialogFooter></DialogContent>
       </Dialog>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent><DialogHeader><DialogTitle>Workspace settings</DialogTitle><DialogDescription>Personalise your local workspace display.</DialogDescription></DialogHeader><div className="space-y-3"><div className="flex items-center justify-between"><span className="text-sm">File view</span><Button variant="outline" onClick={() => changeView(viewMode === "list" ? "grid" : "list")}>{viewMode === "list" ? "List" : "Grid"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Desktop navigation</span><Button variant="outline" onClick={() => changeSidebar(!sidebarCollapsed)}>{sidebarCollapsed ? "Collapsed" : "Expanded"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">AI assistant</span><Button variant="outline" onClick={() => setAiPanelOpen(open => !open)}>{aiPanelOpen ? "Visible" : "Hidden"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Introduction tour</span><Button variant="outline" onClick={() => { setSettingsOpen(false); startOnboardingTour(); }}>Take the tour</Button></div></div><DialogFooter><Button onClick={() => setSettingsOpen(false)}>Done</Button></DialogFooter></DialogContent>
+        <DialogContent><DialogHeader><DialogTitle>Workspace settings</DialogTitle><DialogDescription>Personalise your local workspace display.</DialogDescription></DialogHeader><div className="space-y-3"><div className="flex items-center justify-between"><span className="text-sm">File view</span><Button variant="outline" onClick={() => changeView(viewMode === "list" ? "grid" : "list")}>{viewMode === "list" ? "List" : "Grid"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Desktop navigation</span><Button variant="outline" onClick={() => changeSidebar(!sidebarCollapsed)}>{sidebarCollapsed ? "Collapsed" : "Expanded"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">AI assistant</span><Button variant="outline" onClick={() => setAiPanelOpen(open => !open)}>{aiPanelOpen ? "Visible" : "Hidden"}</Button></div><div className="flex items-center justify-between"><span className="text-sm">Introduction tour</span><Button variant="outline" onClick={() => { setSettingsOpen(false); if (TourActionsContext.current) startWorkspaceTour(TourActionsContext.current); }}>Take the tour</Button></div></div><DialogFooter><Button onClick={() => setSettingsOpen(false)}>Done</Button></DialogFooter></DialogContent>
       </Dialog>
       <Dialog open={storageOpen} onOpenChange={setStorageOpen}>
         <DialogContent><DialogHeader><DialogTitle>Storage usage</DialogTitle><DialogDescription>Current folder only. A total storage quota is not available from the existing API.</DialogDescription></DialogHeader>
@@ -1646,7 +1664,7 @@ export function WorkspaceShell() {
         }}
       />
       {aiPanelOpen && <button type="button" aria-label="Close assistant overlay" onClick={() => setAiPanelOpen(false)} className="fixed inset-0 z-40 bg-black/40 xl:hidden" />}
-      <aside className={cn("ilmu-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
+      <aside data-tour="ai-panel" className={cn("ilmu-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
         <div className="mb-3 flex items-center gap-3"><div className="ilmu-logo"><Sparkles className="size-5" /></div><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-primary">ILMU Assistant</h2><p className="text-[11px] text-muted-foreground">AI conversation workspace</p></div><Button variant="ghost" size="icon-sm" onClick={() => setAiPanelOpen(false)} aria-label="Close AI panel"><X /></Button></div>
         <AiPanelTabs company={activeSection === "templates" ? null : (subfolder?.id ?? null)} previewFile={previewFile} tab={assistantTab} setTab={setAssistantTab} onExtract={subfolder && activeSection !== "templates" ? handleExtractProfile : undefined} extracting={extracting} />
       </aside>
