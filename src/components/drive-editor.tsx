@@ -878,6 +878,9 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // (same convention the doc_contents company column uses). Load the
   // LLM-extracted company profile so field inputs can suggest its values.
   useEffect(() => {
+    // Links are discovery-time facts about THIS document's lines; navigating
+    // to another doc (template → copy) must not carry them over.
+    linkedValuesRef.current = new Map();
     if (source !== "supabase") {
       setCompany(null);
       setProfile(null);
@@ -945,10 +948,12 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
         if (!full?.trim()) return null;
         // Address values are newline-joined lines (extraction stores them as
         // line arrays). A line tag gets its own line; a plain tag gets the
-        // whole value with lines joined by ", ". Commas still segment
-        // newline-less legacy rows.
+        // whole value with lines joined by ", ". Legacy rows are one flat
+        // comma-less string — segment on the 5-digit postcode boundary
+        // ("... JALAN CONTOH 5 97000 BINTULU SARAWAK" → 2 segments), the one
+        // split that's structurally reliable in Malaysian addresses.
         const segments = full
-          .split(/\n|,(?=\s*\S)/)
+          .split(/\n|,(?=\s*\S)|(?<=\b\d{5})\s+(?=\S)/)
           .map((s) => s.trim())
           .filter(Boolean);
         const lineMatch = lower.match(/_line_(\d+)$/);
