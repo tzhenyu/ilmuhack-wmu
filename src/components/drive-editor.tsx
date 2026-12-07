@@ -51,7 +51,18 @@ function profileValue(
 ): string | null {
   const v = profile?.[key];
   if (v == null) return null;
-  if (typeof v === "string") return v;
+  if (typeof v === "string") {
+    // Extract may store arrays as JSON strings ("[\"NO. 21\", ...]") — parse them
+    if (v.trim().startsWith("[")) {
+      try {
+        const parsed: unknown = JSON.parse(v);
+        if (Array.isArray(parsed)) return profileValue({ [key]: parsed } as CompanyProfile, key);
+      } catch {
+        // not JSON — use as-is
+      }
+    }
+    return v;
+  }
   // Address facts extract as arrays of printed LINES — join with newlines so
   // _line_N suggestion logic can map each line tag to its own segment.
   if (Array.isArray(v)) {
