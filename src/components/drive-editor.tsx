@@ -140,6 +140,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
   // selection inside the editor container.
   const popupRef = useRef<HTMLDivElement | null>(null);
   const [popup, setPopup] = useState<{ x: number; y: number; above: boolean } | null>(null);
+  // Edit mode: the sidebar list becomes editable — field names become inputs
+  // (Enter/blur renames the control's alias), values stay the existing
+  // per-field inputs, trash still unwraps. Declared early so the selection-
+  // popup effect (below) can gate the "Make a field" popup on it.
+  const [editFieldsMode, setEditFieldsMode] = useState(false);
+
+
   const [popupName, setPopupName] = useState("");
   const [popupProfileKey, setPopupProfileKey] = useState("");
   const [popupError, setPopupError] = useState<string | null>(null);
@@ -218,6 +225,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               node.closest('[role="listbox"]'))),
       );
     const onSelectionChange = () => {
+      // "Make a field" popup only in template edit mode, not while viewing.
+      if (!editFieldsMode) return;
       const sel = window.getSelection();
       const node = sel?.anchorNode;
       if (inPopupOrPortal(node)) return;
@@ -266,6 +275,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       // fixed-position popup drifts off its selection when the canvas scrolls
       if (popupRef.current) setPopup(null);
     };
+    // Hiding the popup when edit mode turns off needs editFieldsMode in deps.
+    if (!editFieldsMode) setPopup(null);
     document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("mousedown", onMouseDown);
     window.addEventListener("scroll", onScroll, true);
@@ -274,7 +285,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       document.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [status]);
+  }, [status, editFieldsMode]);
 
   // Double-click inside a template field selects the WHOLE field content.
   // The browser's native double-click only selects a word; preventing it and
@@ -796,11 +807,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       setFieldBusy(false);
     }
   }
-
-  // Edit mode: the sidebar list becomes editable — field names become inputs
-  // (Enter/blur renames the control's alias), values stay the existing
-  // per-field inputs, trash still unwraps.
-  const [editFieldsMode, setEditFieldsMode] = useState(false);
 
   async function handleRenameField(
     field: TemplateField,
