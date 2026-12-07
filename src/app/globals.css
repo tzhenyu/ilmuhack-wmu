@@ -142,6 +142,7 @@
 .superdoc-toolbar .superdoc-toolbar-wrapper {
   border: none !important;
   background: transparent !important;
+  padding: 0 !important;
 }
 /* Toolbar scrolls inside its pill instead of overflowing the viewport */
 .superdoc-toolbar {
@@ -196,9 +197,12 @@
      moving the chip back inside. */
   left: -2px !important;
   right: auto !important;
-  top: calc(-1em - 2px) !important;
+  top: 0 !important;
   bottom: auto !important;
-  transform: none;
+  transform: translateY(calc(-100% - 2px));
+  /* The chip straddles lines above it; without this it sits UNDER the
+     neighbouring field boxes' value runs (paint order by DOM order). */
+  isolation: isolate;
   display: inline-flex !important;
   height: auto !important;
   max-width: 160px;
