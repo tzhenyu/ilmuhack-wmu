@@ -183,7 +183,7 @@ function FileTypeIcon({ file }: { file: DriveFile }) {
 export function WorkspaceShell() {
   const router = useRouter();
   const { mutate: mutateGlobal } = useSWRConfig();
-  const [activeSection, setActiveSection] = useState<SectionKey>("documents");
+  const [activeSection, setActiveSection] = useState<SectionKey>("folders");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // Mobile slide-out drawer mirrors the sidebar while it is open.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
