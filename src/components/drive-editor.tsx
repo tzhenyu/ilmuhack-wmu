@@ -16,13 +16,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 type SuperDocInstance = {
   export: (params?: Record<string, unknown>) => Promise<Blob>;
@@ -774,48 +767,27 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     }
   }
 
-  // Edit-fields dialog: rename (alias) and revalue fields without touching
-  // the document. Edits are local until "Save changes".
-  const [fieldsDialog, setFieldsDialog] = useState(false);
-  const [fieldEdits, setFieldEdits] = useState<
-    Record<string, { alias: string; text: string }> | null
-  >(null);
+  // Edit mode: the sidebar list becomes editable — field names become inputs
+  // (Enter/blur renames the control's alias), values stay the existing
+  // per-field inputs, trash still unwraps.
+  const [editFieldsMode, setEditFieldsMode] = useState(false);
 
-  function openFieldsDialog() {
-    setFieldEdits(
-      Object.fromEntries(
-        fields.map((f) => [f.tag, { alias: f.alias, text: f.text }]),
-      ),
-    );
-    setFieldsDialog(true);
-  }
-
-  async function handleSaveFieldEdits() {
+  async function handleRenameField(
+    field: TemplateField,
+    alias: string,
+  ) {
+    const trimmed = alias.trim();
     const doc = superdocRef.current?.activeEditor?.doc;
-    if (!doc || fieldBusy || !fieldEdits) return;
+    if (!doc || fieldBusy || !trimmed || trimmed === field.alias) return;
     setFieldBusy(true);
     setFieldNotice(null);
     try {
-      for (const field of fields) {
-        const edit = fieldEdits[field.tag];
-        if (!edit) continue;
-        if (edit.alias.trim() && edit.alias !== field.alias) {
-          await doc.contentControls.patch({
-            target: field.target,
-            alias: edit.alias.trim(),
-          });
-        }
-        if (edit.text !== field.text) {
-          await fillTagControls(doc, field.tag, edit.text);
-        }
-      }
-      setFieldsDialog(false);
-      setFieldEdits(null);
+      await doc.contentControls.patch({ target: field.target, alias: trimmed });
       await refreshFields();
       markDirty();
     } catch (err) {
       setFieldNotice(
-        err instanceof Error ? err.message : "Could not save field edits.",
+        err instanceof Error ? err.message : "Could not rename the field.",
       );
     } finally {
       setFieldBusy(false);
@@ -1361,13 +1333,13 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={openFieldsDialog}
+                onClick={() => setEditFieldsMode((v) => !v)}
                 disabled={status !== "ready" || fields.length === 0}
                 className="h-7 rounded-full px-2 text-xs"
-                title="Edit field names and values without touching the document"
+                title="Edit field names inline"
               >
                 <Pencil className="size-3.5" />
-                Edit
+                {editFieldsMode ? "Done" : "Edit"}
               </Button>
             </div>
 
@@ -1398,9 +1370,26 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                     className="flex flex-col gap-1 rounded-xl border bg-background py-1.5 pl-3 pr-2"
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-medium" title={field.alias}>
-                        {field.tag}
-                      </span>
+                      {editFieldsMode ? (
+                        <Input
+                          defaultValue={field.alias}
+                          placeholder="field name"
+                          className="h-6 w-full text-xs font-medium"
+                          onBlur={(event) =>
+                            void handleRenameField(field, event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void handleRenameField(field, event.currentTarget.value);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span className="truncate text-xs font-medium" title={field.alias}>
+                          {field.tag}
+                        </span>
+                      )}
                       {isTemplate && (
                       <Button
                         size="icon"
@@ -1467,72 +1456,6 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
             )}
           </aside>
         )}
-
-        <Dialog open={fieldsDialog} onOpenChange={setFieldsDialog}>
-          <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Edit template fields</DialogTitle>
-              <DialogDescription>
-                Rename or set field values without editing the document.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-3">
-              {fields.map((field) => {
-                const edit = fieldEdits?.[field.tag];
-                return (
-                  <div key={field.tag} className="flex flex-col gap-1">
-                    <Input
-                      value={edit?.alias ?? field.alias}
-                      onChange={(e) =>
-                        setFieldEdits((prev) => ({
-                          ...prev,
-                          [field.tag]: {
-                            alias: e.target.value,
-                            text: prev?.[field.tag]?.text ?? field.text,
-                          },
-                        }))
-                      }
-                      className="h-7 text-xs font-medium"
-                      placeholder="Field name"
-                    />
-                    <Input
-                      value={edit?.text ?? field.text}
-                      onChange={(e) =>
-                        setFieldEdits((prev) => ({
-                          ...prev,
-                          [field.tag]: {
-                            alias: prev?.[field.tag]?.alias ?? field.alias,
-                            text: e.target.value,
-                          },
-                        }))
-                      }
-                      className="h-7 text-xs"
-                      placeholder="Value"
-                    />
-                  </div>
-                );
-              })}
-              <div className="flex justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 rounded-full text-xs"
-                  onClick={() => setFieldsDialog(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-7 rounded-full text-xs"
-                  disabled={fieldBusy}
-                  onClick={() => void handleSaveFieldEdits()}
-                >
-                  {fieldBusy ? "Saving…" : "Save changes"}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
 
           {pill && (
             <div
