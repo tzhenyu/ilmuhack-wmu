@@ -646,12 +646,16 @@ export default function DriveEditor({
         if (matches.length > 0) break;
       }
       if (matches.length === 0) {
-        // Case-insensitive retry with the first pattern — profile values may
-        // be cased differently in the document.
-        const first = candidates[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        // Last-resort retry: case-insensitive AND whitespace-tolerant — the
+        // stored mammoth text and the editor's text model differ in run
+        // spacing/line breaks ("DATE :" vs "DATE :", double spaces), so a
+        // verbatim pattern can fail even though the text is present.
+        const flex = candidates[0]
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/\s+/g, "\\s+");
         try {
           const result = await doc.query.match({
-            select: { type: "text", pattern: first, mode: "regex" },
+            select: { type: "text", pattern: flex, mode: "regex" },
             require: "any",
           });
           matches = Array.isArray(result) ? result : (result?.items ?? []);
