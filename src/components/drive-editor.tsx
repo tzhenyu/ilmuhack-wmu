@@ -461,6 +461,11 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     const items: Array<Record<string, any>> = Array.isArray(result)
       ? result
       : (result?.items ?? []);
+    // TEMP probe: what does superdoc think each control holds?
+    console.log(
+      "[pill-sync]",
+      items.map((i) => ({ tag: i.properties?.tag, text: (i.text ?? "").slice(0, 60) })),
+    );
     setFields(
       items.map((item) => ({
         tag: item.properties?.tag ?? "",
