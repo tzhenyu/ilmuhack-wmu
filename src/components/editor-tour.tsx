@@ -35,6 +35,7 @@ export function EditorTour({ isTemplate }: { isTemplate: boolean }): null {
 }
 
 let activeDriver: Driver | null = null;
+let panelResizeObserver: ResizeObserver | null = null;
 
 function startEditorTour(
   leg: "editor1" | "editor2",
@@ -127,9 +128,13 @@ function startEditorTour(
     showProgress: true,
     steps,
     // The right panel reflows after discovery (header + field list render),
-    // shifting the spotlighted button. Re-measure once the DOM settles.
-    onPopoverRender: () => {
-      setTimeout(() => activeDriver?.refresh(), 400);
+    // shifting the spotlighted button. Re-measure on every panel resize.
+    onHighlightStarted: () => {
+      panelResizeObserver?.disconnect();
+      const panel = document.querySelector('[data-tour="field-panel"]');
+      if (!panel) return;
+      panelResizeObserver = new ResizeObserver(() => activeDriver?.refresh());
+      panelResizeObserver.observe(panel);
     },
     onDestroyed: (_element, _step, opts) => {
       activeDriver = null;
@@ -145,6 +150,8 @@ function startEditorTour(
         markTourDone();
         clearTourLeg();
       }
+      panelResizeObserver?.disconnect();
+      panelResizeObserver = null;
     },
   });
   activeDriver.drive();
