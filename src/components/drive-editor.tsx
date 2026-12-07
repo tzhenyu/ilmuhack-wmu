@@ -872,7 +872,36 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       const match = customFields.find(
         (f) => f.label.trim().toLowerCase() === lower,
       );
-      return match?.value?.trim() ? match.value : null;
+      if (match?.value?.trim()) return match.value;
+      // Fallbacks for tags with no stored value. ponytail: date detection is
+      // a bare /date/ match — a tag like "date_of_appointment" with no
+      // profile value would get today's date as a chip; delete-by-click if
+      // wrong. Tighten to exact tags if that bites.
+      if (lower.includes("date")) {
+        return new Date().toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        });
+      }
+      if (lower.includes("address")) {
+        const full =
+          profileValue(profile, "registered_address") ??
+          profileValue(profile, "business_address");
+        if (!full?.trim()) return null;
+        // Line tags ("..._line_3", "..._block_line_2") get their own segment;
+        // plain tags get the whole comma-joined value.
+        const lineMatch = lower.match(/_line_(\d+)$/);
+        if (lineMatch) {
+          const segments = full
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+          return segments[Number(lineMatch[1]) - 1] ?? null;
+        }
+        return full;
+      }
+      return null;
     },
     [profile, customFields],
   );
