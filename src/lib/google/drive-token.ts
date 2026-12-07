@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 
 // Optional encrypted, HTTP-only persistence for Google's provider grant.
 // Supabase session refreshes do not refresh Google provider credentials.
-const COOKIE = "ilmu-drive-grant";
+const COOKIE = "docex-drive-grant";
 const MAX_AGE = 30 * 24 * 60 * 60;
 export type DriveGrant = { uid: string; accessToken: string; refreshToken?: string; expiresAt: number };
 

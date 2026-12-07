@@ -8,7 +8,7 @@ export const ilmu = createOpenAI({
   apiKey: process.env.ILMU_API_KEY,
 });
 
-export const ilmuModels = {
+export const docexModels = {
   // Recommended default: high-volume, pay-as-you-go friendly
   mini: ilmu("ilmu-mini-v3.3"),
   // Flagship reasoning, 200k context

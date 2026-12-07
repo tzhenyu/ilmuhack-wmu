@@ -20,7 +20,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWhitespace } from "@/lib/extract";
 import { htmlToDiscoveryText } from "@/lib/discover-text";
-import { ilmuModels } from "@/lib/ai/provider";
+import { docexModels } from "@/lib/ai/provider";
 import {
   LIST_PARENTS,
   PROFILE_KEY_ALLOWLIST,
@@ -274,7 +274,7 @@ export async function POST(req: Request) {
 
   try {
     const { object } = await generateObject({
-      model: ilmuModels.mini,
+      model: docexModels.mini,
       schema: llmSchema,
       system: LLM_SYSTEM,
       prompt: [

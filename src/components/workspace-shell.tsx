@@ -150,7 +150,7 @@ function formatDate(date: string | null) {
 
 // Starred items persist locally so the Star action has somewhere to live
 // without a backend change; clearing browser data resets it.
-const STARRED_STORAGE_KEY = "ilmu-starred";
+const STARRED_STORAGE_KEY = "docex-starred";
 
 function readStarred(): string[] {
   if (typeof window === "undefined") return [];
@@ -255,16 +255,16 @@ export function WorkspaceShell() {
   useEffect(() => {
     setStarred(readStarred());
     setAiPanelOpen(window.matchMedia("(min-width: 1280px)").matches);
-    try { setSidebarCollapsed(localStorage.getItem("ilmu-sidebar-collapsed") === "true"); setViewMode(localStorage.getItem("ilmu-view-mode") === "grid" ? "grid" : "list"); } catch { /* Storage may be disabled. */ }
+    try { setSidebarCollapsed(localStorage.getItem("docex-sidebar-collapsed") === "true"); setViewMode(localStorage.getItem("docex-view-mode") === "grid" ? "grid" : "list"); } catch { /* Storage may be disabled. */ }
   }, []);
 
   function changeSidebar(collapsed: boolean) {
     setSidebarCollapsed(collapsed);
-    try { localStorage.setItem("ilmu-sidebar-collapsed", String(collapsed)); } catch { /* Optional preference. */ }
+    try { localStorage.setItem("docex-sidebar-collapsed", String(collapsed)); } catch { /* Optional preference. */ }
   }
   function changeView(mode: ViewMode) {
     setViewMode(mode);
-    try { localStorage.setItem("ilmu-view-mode", mode); } catch { /* Optional preference. */ }
+    try { localStorage.setItem("docex-view-mode", mode); } catch { /* Optional preference. */ }
   }
 
   function toggleStar(file: DriveFile) {
@@ -898,7 +898,7 @@ export function WorkspaceShell() {
   const sortState: Record<SortKey, SortDir> = { name: sortDir, size: sortDir, modifiedTime: sortDir };
 
   return (
-    <div className="ilmu-workspace flex min-h-0 flex-1 overflow-hidden">
+    <div className="docex-workspace flex min-h-0 flex-1 overflow-hidden">
       {/* Tour actions: assigned each render so the auto-start effect (and the
           Settings replay button) always see live setters. */}
       {(() => {
@@ -919,7 +919,7 @@ export function WorkspaceShell() {
       {/* ============ Sidebar ============ */}
       <aside
         className={cn(
-          "ilmu-sidebar flex min-h-0 shrink-0 flex-col gap-2 bg-sidebar p-3 text-sidebar-foreground transition-all duration-200 overflow-y-auto",
+          "docex-sidebar flex min-h-0 shrink-0 flex-col gap-2 bg-sidebar p-3 text-sidebar-foreground transition-all duration-200 overflow-y-auto",
           sidebarCollapsed ? "w-[72px]" : "w-[236px]",
           // Mobile: slide-out drawer via fixed overlay.
           "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-2xl max-md:w-[236px]",
@@ -928,31 +928,18 @@ export function WorkspaceShell() {
         )}
       >
         <div className="flex items-center gap-2 px-1 py-3">
-          <div className="ilmu-logo shrink-0"><Files className="size-5" /></div>
-          {!sidebarCollapsed && <div className="min-w-0"><p className="text-base font-semibold tracking-tight">ILMU Files</p><p className="text-[10px] text-white/55">DOCUMENT WORKSPACE</p></div>}
+          <div className="docex-logo shrink-0"><Files className="size-5" /></div>
+          {!sidebarCollapsed && <div className="min-w-0 flex-1"><p className="text-base font-semibold tracking-tight">DocEx Files</p><p className="text-[10px] text-white/55">DOCUMENT WORKSPACE</p></div>}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+            onClick={() => mobileNavOpen ? setMobileNavOpen(false) : sidebarCollapsed ? changeSidebar(false) : changeSidebar(true)}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <MenuIcon />
+          </Button>
         </div>
-        {!sidebarCollapsed && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="self-end text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            onClick={() => mobileNavOpen ? setMobileNavOpen(false) : changeSidebar(true)}
-            aria-label="Collapse sidebar"
-          >
-            <MenuIcon />
-          </Button>
-        )}
-        {sidebarCollapsed && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="mx-auto text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            onClick={() => changeSidebar(false)}
-            aria-label="Expand sidebar"
-          >
-            <MenuIcon />
-          </Button>
-        )}
         {/* Create New dropdown */}
         <MenuDropdownButton
           data-tour="create-new"
@@ -963,7 +950,7 @@ export function WorkspaceShell() {
             </>
           }
           className={cn(
-            "ilmu-create bg-gradient-to-r from-[#86396E] to-[#C23E73] text-white hover:opacity-95",
+            "docex-create bg-gradient-to-r from-[#86396E] to-[#C23E73] text-white hover:opacity-95",
             sidebarCollapsed ? "mx-auto w-10 justify-center px-0" : "w-full justify-start",
           )}
           aria-label="Create New"
@@ -1038,9 +1025,9 @@ export function WorkspaceShell() {
                       setMobileNavOpen(false);
                     }}
                     className={cn(
-                      "ilmu-nav flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+                      "docex-nav flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
                       active
-                        ? "ilmu-nav-active bg-gradient-to-r from-[#1D356D] to-[#52366F] font-medium text-white shadow"
+                        ? "docex-nav-active bg-gradient-to-r from-[#1D356D] to-[#52366F] font-medium text-white shadow"
                         : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                     )}
                   >
@@ -1069,9 +1056,9 @@ export function WorkspaceShell() {
                       setMobileNavOpen(false);
                     }}
                     className={cn(
-                      "ilmu-nav flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+                      "docex-nav flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
                       active
-                        ? "ilmu-nav-active bg-gradient-to-r from-[#1D356D] to-[#52366F] font-medium text-white shadow"
+                        ? "docex-nav-active bg-gradient-to-r from-[#1D356D] to-[#52366F] font-medium text-white shadow"
                         : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                     )}
                   >
@@ -1115,16 +1102,16 @@ export function WorkspaceShell() {
           </nav>
         )}
         <div className="mt-auto pt-5">
-          <button type="button" data-tour="ai-panel" title="ILMU Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
+          <button type="button" data-tour="ai-panel" title="DocEx Assistant" aria-pressed={aiPanelOpen} onClick={() => { setAiPanelOpen(open => !open); setMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors", aiPanelOpen ? "border-primary/40 bg-primary/10 text-primary" : "border-white/15 bg-white/5 text-sidebar-foreground/80 hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
             <Sparkles className="size-4 shrink-0" />
-            {!sidebarCollapsed && <span><span className="block text-xs font-semibold">ILMU Assistant</span><span className="text-[10px] text-white/60">AI conversation workspace</span></span>}
+            {!sidebarCollapsed && <span><span className="block text-xs font-semibold">DocEx Assistant</span><span className="text-[10px] text-white/60">AI conversation workspace</span></span>}
           </button>
           <button type="button" onClick={() => { setStorageOpen(true); setMobileNavOpen(false); }} title="Storage usage" className={cn("mt-2 flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 text-left hover:bg-white/10", sidebarCollapsed && "justify-center p-2")}>
             <HardDrive className="size-4 shrink-0" />
             {!sidebarCollapsed && <span><span className="block text-xs font-semibold">Storage usage</span><span className="text-[10px] text-white/60">View current folder usage</span></span>}
           </button>
           <button type="button" title="Settings" onClick={() => { setSettingsOpen(true); setMobileNavOpen(false); }} className={cn("mt-2 flex w-full items-center gap-3 rounded-lg p-3 text-sm hover:bg-white/10",sidebarCollapsed && "justify-center p-2")}><Settings className="size-4 shrink-0" />{!sidebarCollapsed && "Settings"}</button>
-          {!sidebarCollapsed && <p className="mt-3 px-2 text-[10px] text-white/45">ILMU · Intelligent document management</p>}
+          {!sidebarCollapsed && <p className="mt-3 px-2 text-[10px] text-white/45">DocEx · Intelligent document management</p>}
         </div>
       </aside>
       <Dialog open={!!renameTarget} onOpenChange={open => { if (!open && !renamingId) setRenameTarget(null); }}><DialogContent><DialogHeader><DialogTitle>Rename item</DialogTitle><DialogDescription>Choose a new name for {renameTarget?.name}.</DialogDescription></DialogHeader><Input autoFocus value={renameName} onChange={event => setRenameName(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && renameTarget) void handleRename(renameTarget,renameName); }}/><DialogFooter><Button variant="outline" disabled={!!renamingId} onClick={() => setRenameTarget(null)}>Cancel</Button><Button disabled={!!renamingId || !renameName.trim() || renameName.trim() === renameTarget?.name} onClick={() => renameTarget && handleRename(renameTarget,renameName)}>{renamingId ? "Renaming…" : "Save name"}</Button></DialogFooter></DialogContent></Dialog>
@@ -1253,7 +1240,7 @@ export function WorkspaceShell() {
           />
           <input ref={(node) => { folderInputRef.current = node; node?.setAttribute("webkitdirectory", ""); }} type="file" multiple className="hidden" onChange={(event) => { stageFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
           {uploadStaging.length > 0 && (
-            <div className="space-y-2"><div className="flex justify-between text-xs text-muted-foreground"><span>{uploadStaging.filter(f => f.status === "done").length} of {uploadStaging.length} complete</span><span>{formatSize(uploadStaging.reduce((total, item) => total + item.file.size, 0))}</span></div><progress className="ilmu-progress w-full" max={uploadStaging.length} value={uploadStaging.filter(f => f.status === "done").length} /></div>
+            <div className="space-y-2"><div className="flex justify-between text-xs text-muted-foreground"><span>{uploadStaging.filter(f => f.status === "done").length} of {uploadStaging.length} complete</span><span>{formatSize(uploadStaging.reduce((total, item) => total + item.file.size, 0))}</span></div><progress className="docex-progress w-full" max={uploadStaging.length} value={uploadStaging.filter(f => f.status === "done").length} /></div>
           )}
           {uploadStaging.length > 0 && (
             <div className="max-h-40 space-y-1 overflow-y-auto">
@@ -1413,7 +1400,7 @@ export function WorkspaceShell() {
       </Dialog>
 
       {/* ============ Main workspace ============ */}
-      <main className="ilmu-main flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5">
+      <main className="docex-main flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button variant="outline" size="icon" className="md:hidden" onClick={() => { setSidebarCollapsed(false); setMobileNavOpen(true); }} aria-label="Open navigation"><MenuIcon /></Button>
@@ -1423,17 +1410,17 @@ export function WorkspaceShell() {
               {subfolder && <span className="flex items-center gap-1 font-medium text-primary"><ChevronRight className="size-3"/>{subfolder.name}</span>}
             </nav>
           </div>
-          <div className="flex items-center gap-2"><Button variant="outline" size="icon" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen} aria-label="Toggle assistant panel" title="ILMU Assistant"><PanelRight className={cn("size-4", aiPanelOpen && "text-primary")} /></Button></div>
+          <div className="flex items-center gap-2"><Button variant="outline" size="icon" onClick={() => setAiPanelOpen(open => !open)} aria-pressed={aiPanelOpen} aria-label="Toggle assistant panel" title="DocEx Assistant"><PanelRight className={cn("size-4", aiPanelOpen && "text-primary")} /></Button></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><p className="ilmu-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
-          <MenuDropdownButton label={<><Upload /> Upload &amp; Import</>} contentAlign="end" contentClassName="w-56" className="ilmu-primary" data-tour="upload">
+          <div><p className="docex-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
+          <MenuDropdownButton label={<><Upload /> Upload &amp; Import</>} contentAlign="end" contentClassName="w-56" className="docex-primary" data-tour="upload">
             <MenuItem onClick={openDriveDialog}><Cloud /> Import from Google Drive</MenuItem>
             <MenuItem onClick={() => showUpload()}><Monitor /> Upload from Computer</MenuItem>
           </MenuDropdownButton>
         </div>
-        {activeSection === "documents" && !subfolder && <div className="ilmu-overview grid grid-cols-3 gap-2 sm:gap-3">
-          {[{ icon: Files, label: "Documents", value: (allFiles ?? []).filter(f => !f.isFolder).length }, { icon: Folder, label: "Folders", value: (allFiles ?? []).filter(f => f.isFolder).length }, { icon: HardDrive, label: "Listed storage", value: formatSize((allFiles ?? []).reduce((sum,f) => sum + (Number(f.size) || 0),0)) }].map(({icon: Icon,label,value}) => <div key={label} className="ilmu-stat"><Icon className="size-4 text-[#86396E]"/><p className="mt-2 truncate text-[11px] text-muted-foreground">{label}</p><p className="truncate text-lg font-semibold text-primary">{loading ? "—" : value}</p></div>)}
+        {activeSection === "documents" && !subfolder && <div className="docex-overview grid grid-cols-3 gap-2 sm:gap-3">
+          {[{ icon: Files, label: "Documents", value: (allFiles ?? []).filter(f => !f.isFolder).length }, { icon: Folder, label: "Folders", value: (allFiles ?? []).filter(f => f.isFolder).length }, { icon: HardDrive, label: "Listed storage", value: formatSize((allFiles ?? []).reduce((sum,f) => sum + (Number(f.size) || 0),0)) }].map(({icon: Icon,label,value}) => <div key={label} className="docex-stat"><Icon className="size-4 text-[#86396E]"/><p className="mt-2 truncate text-[11px] text-muted-foreground">{label}</p><p className="truncate text-lg font-semibold text-primary">{loading ? "—" : value}</p></div>)}
         </div>}
         <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
           <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Search workspace</DialogTitle><DialogDescription>Find files in the current section or folder.</DialogDescription></DialogHeader>
@@ -1442,14 +1429,14 @@ export function WorkspaceShell() {
             <DialogFooter><Button variant="outline" onClick={() => { setQuery(""); setSearchOpen(false); }}>Clear</Button><Button onClick={() => setSearchOpen(false)}>Show results</Button></DialogFooter>
           </DialogContent>
         </Dialog>
-        <div className="ilmu-file-surface flex min-h-[360px] flex-1 flex-col rounded-2xl border bg-card shadow-sm">
+        <div className="docex-file-surface flex min-h-[360px] flex-1 flex-col rounded-2xl border bg-card shadow-sm">
           <div className="flex flex-wrap items-center gap-2 border-b p-3 sm:p-4">
             <div className="mr-2"><h2 className="text-sm font-semibold">{query ? "Search results" : "All files"}</h2><p className="text-[11px] text-muted-foreground">{visible.length} items</p></div>
             <Button variant="outline" size="sm" onClick={() => setSearchOpen(true)} className="min-w-0 flex-1 justify-start text-muted-foreground sm:min-w-32"><Search /><span className="truncate">{query || "Search files, folders and documents..."}</span><kbd className="ml-auto hidden text-[10px] lg:inline">Ctrl K</kbd></Button>
             {query && <Button variant="ghost" size="icon-sm" onClick={() => setQuery("")} aria-label="Clear search"><X /></Button>}
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
-              <MenuDropdownButton label={<><SlidersHorizontal /> <span className="hidden sm:inline">Filter</span></>} className="ilmu-outline" contentAlign="end">{[["all","All types"],["folder","Folders"],["pdf","PDF"],["docx","Word documents"]].map(([value,label]) => <MenuItem key={value} onClick={() => setFileFilter(value)}>{label}{fileFilter === value ? " ✓" : ""}</MenuItem>)}</MenuDropdownButton>
-              <MenuDropdownButton label="Sort" className="ilmu-outline" contentAlign="end">{([["name","Name"],["size","Size"],["modifiedTime","Last modified"]] as [SortKey,string][]).map(([key,label]) => <MenuItem key={key} onClick={() => toggleSort(key)}>{label}{sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : ""}</MenuItem>)}</MenuDropdownButton>
+              <MenuDropdownButton label={<><SlidersHorizontal /> <span className="hidden sm:inline">Filter</span></>} className="docex-outline" contentAlign="end">{[["all","All types"],["folder","Folders"],["pdf","PDF"],["docx","Word documents"]].map(([value,label]) => <MenuItem key={value} onClick={() => setFileFilter(value)}>{label}{fileFilter === value ? " ✓" : ""}</MenuItem>)}</MenuDropdownButton>
+              <MenuDropdownButton label="Sort" className="docex-outline" contentAlign="end">{([["name","Name"],["size","Size"],["modifiedTime","Last modified"]] as [SortKey,string][]).map(([key,label]) => <MenuItem key={key} onClick={() => toggleSort(key)}>{label}{sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : ""}</MenuItem>)}</MenuDropdownButton>
               {/* View toggle */}
               <div className="flex overflow-hidden rounded-md border">
                 <button
@@ -1509,7 +1496,7 @@ export function WorkspaceShell() {
           </div>
           {/* Table header (list view) */}
           {viewMode === "list" && (
-            <div className="grid ilmu-file-columns border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
+            <div className="grid docex-file-columns border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
               {(
                 [
                   ["name", "Name"],
@@ -1531,7 +1518,7 @@ export function WorkspaceShell() {
                   {sortKey === key && <span aria-hidden>{sortDir === "asc" ? "↑" : "↓"}</span>}
                 </button>
               ))}
-              <span className="ilmu-owner-heading">Owner</span>
+              <span className="docex-owner-heading">Owner</span>
               <span>Type</span>
               <span className="text-right">Actions</span>
             </div>
@@ -1540,7 +1527,7 @@ export function WorkspaceShell() {
             {loading && (
               <div className="px-4 py-2">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="grid ilmu-file-columns items-center border-b py-2.5">
+                  <div key={i} className="grid docex-file-columns items-center border-b py-2.5">
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-4 w-12" />
                     <Skeleton className="h-4 w-16" />
@@ -1668,7 +1655,7 @@ export function WorkspaceShell() {
         }}
       />
       {aiPanelOpen && <button type="button" aria-label="Close assistant overlay" onClick={() => setAiPanelOpen(false)} className="fixed inset-0 z-40 bg-black/40 xl:hidden" />}
-      <aside data-tour="ai-panel" className={cn("ilmu-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
+      <aside data-tour="ai-panel" className={cn("docex-assistant relative min-h-0 shrink-0 flex-col border-l bg-card p-3 sm:p-4", aiPanelOpen ? "flex max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-50 max-xl:shadow-2xl" : "hidden")} style={{ width: `${panelWidth}%` }}>
         <AiPanelTabs company={activeSection === "templates" ? null : (subfolder?.id ?? null)} previewFile={previewFile} tab={assistantTab} setTab={setAssistantTab} onExtract={subfolder && activeSection !== "templates" ? handleExtractProfile : undefined} extracting={extracting} />
       </aside>
 
@@ -1729,7 +1716,7 @@ function FileRow({
     <div
       data-tour="file-item"
       className={cn(
-        "ilmu-file-row group grid ilmu-file-columns items-center border-b px-4 py-3 text-sm transition-colors",
+        "docex-file-row group grid docex-file-columns items-center border-b px-4 py-3 text-sm transition-colors",
         dropTarget
           ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
           : selected
@@ -1756,7 +1743,7 @@ function FileRow({
         }}
         title={file.isFolder ? `Open folder ${file.name}` : file.name}
       >
-        <span className="ilmu-file-icon"><FileTypeIcon file={file} /></span>
+        <span className="docex-file-icon"><FileTypeIcon file={file} /></span>
         <span className="truncate font-medium">{file.name}</span>
         {!file.isFolder && fileExtension(file.name) && (
           <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
@@ -1774,7 +1761,7 @@ function FileRow({
       <div onClick={(event) => event.stopPropagation()}>
         <MenuDropdownButton
           label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
-          className="ilmu-action h-8 w-8 justify-center rounded-md bg-transparent px-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="docex-action h-8 w-8 justify-center rounded-md bg-transparent px-0 text-muted-foreground hover:bg-muted hover:text-foreground"
           contentClassName="w-48"
           contentAlign="end"
         >
@@ -1863,7 +1850,7 @@ function FileCard({
       <div className="absolute top-2 right-2" onClick={(event) => event.stopPropagation()}>
         <MenuDropdownButton
           label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
-          className="ilmu-action h-8 w-8 justify-center rounded-md bg-transparent px-0 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground"
+          className="docex-action h-8 w-8 justify-center rounded-md bg-transparent px-0 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground"
           contentClassName="w-48"
           contentAlign="end"
         >
@@ -1950,7 +1937,7 @@ function AiPanelTabs({
       onValueChange={(value) => setTab(value as string)}
       className="flex min-h-0 flex-1 flex-col gap-3 pt-1"
     >
-      <TabsList className="ilmu-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-3">
+      <TabsList className="docex-assistant-tabs grid w-full grid-cols-2 gap-1 2xl:grid-cols-3">
         <TabsTrigger value="info" data-tour="company-info">Company Info</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
