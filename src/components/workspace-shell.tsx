@@ -1529,8 +1529,6 @@ export function WorkspaceShell() {
                   {sortKey === key && <span aria-hidden>{sortDir === "asc" ? "↑" : "↓"}</span>}
                 </button>
               ))}
-              <span className="docex-owner-heading">Owner</span>
-              <span>Type</span>
               <span className="text-right">Actions</span>
             </div>
           )}
@@ -1540,9 +1538,7 @@ export function WorkspaceShell() {
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="grid docex-file-columns items-center border-b py-2.5">
                     <Skeleton className="h-4 w-2/3" />
-                    <Skeleton className="h-4 w-12" />
                     <Skeleton className="h-4 w-16" />
-                    <Skeleton className="h-4 w-10" />
                     <Skeleton className="h-4 w-10" />
                     <span />
                   </div>
@@ -1764,10 +1760,6 @@ function FileRow({
       </button>
       <span className="truncate text-muted-foreground">{file.isFolder ? "—" : formatSize(file.size)}</span>
       <span className="truncate text-muted-foreground">{formatDate(file.modifiedTime)}</span>
-      <span className="truncate text-xs text-muted-foreground">You</span>
-      <span className="truncate text-muted-foreground">
-        {file.isFolder ? "Folder" : fileExtension(file.name) || "File"}
-      </span>
       <div onClick={(event) => event.stopPropagation()}>
         <MenuDropdownButton
           label={<MoreHorizontal className="size-4" />} aria-label={`Actions for ${file.name}`}
