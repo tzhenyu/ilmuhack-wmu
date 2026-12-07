@@ -62,13 +62,15 @@ export function startWorkspaceTour(
     },
     {
       element: '[data-tour="file-item"]',
-      advanceOn: "dblclick",
+      // App opens items on single click; a dblclick advance can never
+      // complete because the first click unmounts the row.
+      advanceOn: "click",
       waitForElement: 10000,
       onElementMissing: "stay",
       popover: {
         title: "2 · Open a template",
         description:
-          "<b>Double-click resi.docx (or any template)</b> to open it in the editor — the tour continues there, where DocEx's AI discovers the fields.",
+          "<b>Click resi.docx (or any template)</b> to open it in the editor — the tour continues there, where DocEx's AI discovers the fields.",
         showButtons: ["close"],
       },
     },
@@ -88,13 +90,15 @@ export function startWorkspaceTour(
     },
     {
       element: '[data-tour="file-item"]',
-      advanceOn: "dblclick",
+      // App opens items on single click; a dblclick advance can never
+      // complete because the first click unmounts the row.
+      advanceOn: "click",
       waitForElement: 10000,
       onElementMissing: "stay",
       popover: {
         title: "6 · Open a company folder",
         description:
-          "<b>Double-click the “Contoh Jaya” folder</b> — a company's latest information lives inside, extracted from its stored documents.",
+          "<b>Click the “Contoh Jaya” folder</b> — a company's latest information lives inside, extracted from its stored documents.",
         showButtons: ["previous", "close"],
         prevBtnText: "Back",
       },
