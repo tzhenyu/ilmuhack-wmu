@@ -1022,6 +1022,36 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     [profile, customFields],
   );
 
+  // One-pass autofill on document open: a copy created from a template gets
+  // every field that has a stored value (profile link, profile key, custom
+  // field, date/address fallback) filled automatically. The template itself
+  // is never touched. Runs once per opened document.
+  const autofilledDocRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== "ready" || isTemplate || !profile || fields.length === 0) return;
+    if (autofilledDocRef.current === docId) return;
+    autofilledDocRef.current = docId;
+    const doc = superdocRef.current?.activeEditor?.doc;
+    if (!doc) return;
+    void (async () => {
+      setFieldBusy(true);
+      try {
+        for (const g of groupedFields) {
+          const v = suggestionFor(g.tags[0], g.profileValue);
+          if (!v?.trim()) continue;
+          for (const tag of g.tags) await fillTagControls(doc, tag, v);
+        }
+        await refreshFields();
+        markDirty();
+      } finally {
+        setFieldBusy(false);
+      }
+    })();
+    // One-shot guard (autofilledDocRef) makes the wide dep list safe: only
+    // the first ready+profile+fields combination fires.
+  }, [status, isTemplate, profile, fields, docId, groupedFields, suggestionFor, refreshFields, markDirty]);
+
+
   // Custom fields are global per user; fetch them once.
   useEffect(() => {
     void (async () => {
