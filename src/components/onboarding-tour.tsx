@@ -115,7 +115,7 @@ export function startWorkspaceTour(actions: TourActions): void {
       activeDriver = null;
     },
     onHighlightStarted: (element, step, options) => {
-      const index = options.state.activeIndex;
+      const index = options.index;
       // Drive the UI so the spotlighted element exists/visible. Don't
       // override sections the user has already navigated to themselves.
       if (index === 1 || index === 3) actions.goToSection("templates");
