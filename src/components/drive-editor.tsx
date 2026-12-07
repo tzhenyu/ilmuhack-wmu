@@ -317,6 +317,7 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
     text: string;
     edit: boolean;
   } | null>(null);
+  const [pillRename, setPillRename] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -370,6 +371,14 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       document.removeEventListener("mousedown", onOutside);
     };
   }, [status]);
+
+  // Rename the field whose pill was clicked (every occurrence of its tag).
+  async function handlePillRename(alias: string) {
+    if (!pill) return;
+    setPillRename(false);
+    await handleRenameField([pill.tag], alias);
+    setPill(null);
+  }
 
   // Delete the one content control whose pill was clicked; its text stays.
   async function handlePillDelete() {
@@ -1552,7 +1561,29 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                 if (event.key === "Escape") setPill(null);
               }}
             >
-              <span className="max-w-[140px] truncate text-xs font-medium">
+              {pillRename ? (
+                <Input
+                  autoFocus
+                  defaultValue={pill.alias}
+                  placeholder="field name"
+                  className="h-6 w-44 rounded-full bg-muted/60 text-xs focus-visible:ring-1"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handlePillRename(event.currentTarget.value);
+                    } else if (event.key === "Escape") {
+                      setPillRename(false);
+                    }
+                  }}
+                  onBlur={(event) => void handlePillRename(event.target.value)}
+                />
+              ) : (
+                <>
+              <span
+                className="max-w-[140px] cursor-pointer truncate text-xs font-medium underline decoration-dotted underline-offset-2"
+                title="Click to rename field"
+                onClick={() => setPillRename(true)}
+              >
                 {pill.alias}
               </span>
               {pill.edit ? (
@@ -1584,6 +1615,8 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
                   >
                     <Trash2 className="size-3" />
                   </Button>
+                </>
+              )}
                 </>
               )}
             </div>
