@@ -143,6 +143,7 @@
   border: none !important;
   background: transparent !important;
   padding: 0 !important;
+  min-height: 40px;
 }
 /* Toolbar scrolls inside its pill instead of overflowing the viewport */
 .superdoc-toolbar {
@@ -184,7 +185,20 @@
   border: 2px solid #2563eb !important;
   line-height: 1.1 !important;
 }
-.superdoc-canvas .ts-sdt>.ts-sdt-label {
+/* Table cells and line wrappers clip descendants; the label chip is
+   absolutely positioned and must be able to poke above its own line,
+   otherwise it's invisible inside table cells. */
+.superdoc-canvas td,
+.superdoc-canvas th,
+.superdoc-canvas .ts-tc,
+.superdoc-canvas .ts-line,
+.superdoc-canvas .ts-line-box,
+.superdoc-canvas .superdoc-line {
+  overflow: visible !important;
+  clip-path: none !important;
+}
+.superdoc-canvas .ts-sdt>.ts-sdt-label,
+.superdoc-canvas .ts-para.superdoc-structured-content-block>.ts-sdt-blabel {
   /* The engine measures line geometry WITHOUT the chip, so an in-flow chip
      shifts the value's runs and overlaps text (the layout is width-fixed).
      Anchor the chip out of flow instead — it can't move the value, and the
@@ -238,7 +252,8 @@
 .superdoc-canvas.hide-field-boxes .ts-sdt {
   border: none !important;
 }
-.superdoc-canvas.hide-field-boxes .ts-sdt>.ts-sdt-label {
+.superdoc-canvas.hide-field-boxes .ts-sdt>.ts-sdt-label,
+.superdoc-canvas.hide-field-boxes .ts-para.superdoc-structured-content-block>.ts-sdt-blabel {
   display: none !important;
 }
 /* DOCX preview (mammoth HTML) in the right-panel Preview tab */
