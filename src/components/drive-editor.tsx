@@ -260,13 +260,35 @@ export default function DriveEditor({ docId, source, isTemplate = false }: Edito
       // fixed-position popup drifts off its selection when the canvas scrolls
       if (popupRef.current) setPopup(null);
     };
+    // Right-click on a selection also opens the "Make a field" popup (at the
+    // cursor). The browser's own menu still appears — this adds the shortcut
+    // path without suppressing it.
+    const onContextMenu = (e: MouseEvent) => {
+      if (!editFieldsMode) return;
+      const sel = window.getSelection();
+      const node = sel?.anchorNode;
+      if (inPopupOrPortal(node)) return;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      const container = containerRef.current;
+      if (!container || !container.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      popupSelRectRef.current = rect;
+      const above = window.innerHeight - e.clientY < 120;
+      const x = Math.min(Math.max(e.clientX, 136), window.innerWidth - 136);
+      const y = above ? Math.max(e.clientY - 104, 8) : e.clientY + 8;
+      setPopup({ x, y, above });
+      setPopupName("");
+      setPopupError(null);
+    };
     // Hiding the popup when edit mode turns off needs editFieldsMode in deps.
     if (!editFieldsMode) setPopup(null);
     document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("mousedown", onMouseDown);
+    containerRef.current?.addEventListener("contextmenu", onContextMenu);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("selectionchange", onSelectionChange);
+      containerRef.current?.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("scroll", onScroll, true);
     };
