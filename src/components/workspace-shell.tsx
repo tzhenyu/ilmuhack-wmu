@@ -1434,10 +1434,7 @@ export function WorkspaceShell() {
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="docex-eyebrow">YOUR WORKSPACE</p><h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">{subfolder?.name ?? SECTION_TITLES[activeSection]}</h1><p className="mt-1 text-sm text-muted-foreground">Manage and organise your documents in one place.</p></div>
-          <MenuDropdownButton label={<><Upload /> Upload &amp; Import</>} contentAlign="end" contentClassName="w-56" className="docex-primary" data-tour="upload">
-            <MenuItem onClick={openDriveDialog}><Cloud /> Import from Google Drive</MenuItem>
-            <MenuItem onClick={() => showUpload()}><Monitor /> Upload from Computer</MenuItem>
-          </MenuDropdownButton>
+
         </div>
         {activeSection === "documents" && !subfolder && <div className="docex-overview grid grid-cols-2 gap-2 sm:gap-3">
           {[{ icon: Files, label: "Documents", value: (allFiles ?? []).filter(f => !f.isFolder).length }, { icon: Folder, label: "Folders", value: (allFiles ?? []).filter(f => f.isFolder).length }].map(({icon: Icon,label,value}) => <div key={label} className="docex-stat"><Icon className="size-4 text-[#86396E]"/><p className="mt-2 truncate text-[11px] text-muted-foreground">{label}</p><p className="truncate text-lg font-semibold text-primary">{loading ? "—" : value}</p></div>)}
